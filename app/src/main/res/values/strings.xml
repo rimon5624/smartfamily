@@ -1761,5 +1761,5 @@
     <string name="pc_found">What we understood</string>
     <string name="pc_found_none">No details were found — you can add it and fill them in.</string>
     <string name="pc_s_rem">Reminders</string>
-    <string name="pc_s_rem_body">A daily reminder while parcels wait, and a reminder before the last pick-up day. On each parcel you can also tap "Remind me".</string>
+    <string name="pc_s_rem_body">A daily reminder while parcels wait, and a reminder before the last pick-up day. On each parcel you can also tap \"Remind me\".</string>
 </resources>

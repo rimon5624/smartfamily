@@ -1757,5 +1757,5 @@
     <string name="pc_found">מה זיהינו</string>
     <string name="pc_found_none">לא זוהו פרטים — אפשר להוסיף ולמלא ידנית.</string>
     <string name="pc_s_rem">תזכורות</string>
-    <string name="pc_s_rem_body">תזכורת יומית כשיש חבילות שמחכות, ותזכורת לפני היום האחרון לאיסוף. בכל חבילה אפשר גם ללחוץ "תזכיר לי".</string>
+    <string name="pc_s_rem_body">תזכורת יומית כשיש חבילות שמחכות, ותזכורת לפני היום האחרון לאיסוף. בכל חבילה אפשר גם ללחוץ \"תזכיר לי\".</string>
 </resources>
