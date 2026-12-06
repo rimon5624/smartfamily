@@ -227,7 +227,8 @@ private fun ParcelCard(
     var menu by remember { mutableStateOf(false) }
     var barcode by remember { mutableStateOf(false) }
     val claimed = p.e.status == "CLAIMED"
-    val age = DateUtils.getRelativeTimeSpanString(p.e.arrivedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    val age = if (System.currentTimeMillis() - p.e.arrivedAt < 60_000) stringResource(R.string.pc_now)
+        else DateUtils.getRelativeTimeSpanString(p.e.arrivedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
     Card(Modifier.fillMaxWidth().testTag("pc_card"), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

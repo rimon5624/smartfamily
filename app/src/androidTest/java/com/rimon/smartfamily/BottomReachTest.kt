@@ -73,8 +73,10 @@ class BottomReachTest {
             for (r in routes) {
                 go(r)
                 // scroll every scrollable area to its end
-                repeat(12) { compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().indices.forEach { i ->
-                    runCatching { compose.onAllNodes(hasScrollAction())[i].performTouchInput { swipeUp() } } } }
+                // only vertical scrollers: a swipe on the (horizontal) section tabs would tap a tab
+                val vertical = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+                repeat(12) { compose.onAllNodes(vertical).fetchSemanticsNodes().indices.forEach { i ->
+                    runCatching { compose.onAllNodes(vertical)[i].performTouchInput { swipeUp() } } } }
                 compose.waitForIdle(); Thread.sleep(500)
                 val nodes = allNodes()
                 val barTop = nodes.filter { (it.config.getOrNull(SemanticsProperties.TestTag) ?: "").startsWith("nav_") }.minOfOrNull { it.boundsInWindow.top }

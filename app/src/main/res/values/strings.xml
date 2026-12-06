@@ -906,7 +906,7 @@
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
-    <string name="whats_new_body">• Live chat: messages appear within a second; notifications also when you leave a chat open in the background\n• Voice messages: recording works with the keyboard open; offline transcription on the phone\n• The keyboard no longer hides the field you type in\n• Easy setup wizards: AI key with a live model list and a test, Home Connect, SmartThings, notification check, store branches, calendar import, cloud, backup, adding an appliance\n• Branches of Rami Levy, Osher Ad, Yohananof and other chains download again\n• \"What to run\" for dryers and washer-dryers\n• Hebrew dates everywhere, birthday reminders by both calendars, a real family tree with zoom\n• Brand and model suggestions; choose the Wi-Fi network or scan its QR\n• Security: secrets need your fingerprint and hide themselves, sensitive screens block screenshots, stronger passwords\n• The bar shows Home, Food, Money and Tasks by default</string>
+    <string name="whats_new_body">• Parcels to collect: pick-up notices from SMS, WhatsApp and e-mail become a shared family list, with the pick-up code, place, navigation, \"On my way\" and \"Collected\"\n• Every link is checked first; unsure messages are asked about, suspicious ones are flagged and their link never opens\n• \"You are near\": a reminder when you pass a pick-up point with a family parcel\n• Every screen now scrolls fully above the phone\'s navigation buttons</string>
     <string name="prices_comparable">Comparable: %1$s (%2$d items)</string>
     <string name="budget_over">This category is at %1$s%% of its monthly limit</string>
     <string name="budget_near">This category reached %1$s%% of its monthly limit</string>
@@ -1675,9 +1675,9 @@
     <string name="pc_n_danger_body">%1$s — possibly a scam. Do not open its link.</string>
     <string name="pc_n_claimed_title">🚶 %1$s is on the way to collect</string>
     <string name="pc_n_collected_title">✅ %1$s collected the parcel</string>
-    <string name="pc_n_near_title">You are near a parcel pick-up (%1$d waiting)</string>
-    <string name="pc_today_title">%1$d parcels waiting for pick-up</string>
-    <string name="pc_today_check">%1$d messages to check</string>
+    <string name="pc_n_near_title">You are near a pick-up point (parcels waiting: %1$d)</string>
+    <string name="pc_today_title">Parcels to collect: %1$d</string>
+    <string name="pc_today_check">Messages to check: %1$d</string>
     <string name="pc_s_intro">Each step is optional. You can always add a parcel by hand, paste a message, or share one to SmartFamily from any app.</string>
     <string name="pc_s_privacy">Privacy: messages are checked on this phone. Anything not about a parcel is dropped at once and never stored or sent. Parcel details are shared with your family encrypted.</string>
     <string name="pc_s1">Read pick-up SMS</string>
@@ -1710,4 +1710,5 @@
     <string name="pc_s4_always">Choose \"Allow all the time\" for location, otherwise this cannot work.</string>
     <string name="pc_s5">Share from any app</string>
     <string name="pc_s5_body">In WhatsApp, e-mail or SMS: long-press the message → Share → \"Add to parcels\". It goes through the same checks.</string>
+    <string name="pc_now">just now</string>
 </resources>
