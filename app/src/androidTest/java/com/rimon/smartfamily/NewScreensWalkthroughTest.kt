@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -83,6 +85,21 @@ class NewScreensWalkthroughTest {
             }
             shot("08_prices_stores")
             go("family"); compose.waitUntil(8_000) { hasTag("tree_graph") }; shot("09_tree")
+            // 2.3 parcels: one confirmed parcel, one unsure message and one scam, then the safety screen for a link
+            runBlocking {
+                val ctx = target.applicationContext
+                if (c.db.parcels().observeSorted(fam).first().isEmpty()) {
+                    com.rimon.smartfamily.parcels.ParcelInbox.add(ctx, fam, com.rimon.smartfamily.parcels.ParcelDetails(
+                        store = "AliExpress", carrier = "israel_post", place = "סניף דואר הרצל", address = "הרצל 12, קריית מלאכי",
+                        code = "4821", recipient = "בתיה", tracking = "RR123456789IL", deadline = "20/12"), "SMS", "NONE", announce = false)
+                    com.rimon.smartfamily.parcels.ParcelInbox.process(ctx, "החבילה שלך ממתינה לאיסוף בנקודת איסוף חנות הספרים. לפרטים: https://shop-orders.example.co.il/p/77", "Shop", "WHATSAPP")
+                    com.rimon.smartfamily.parcels.ParcelInbox.process(ctx, "דואר ישראל: החבילה שלך ממתינה לאיסוף. יש לשלם 3.90 ₪ דמי משלוח: https://israelpost-delivery.xyz/pay", "IsraelPost", "SMS")
+                }
+            }
+            go("parcels"); compose.waitUntil(8_000) { hasTag("pc_list") }; shot("13_parcels")
+            runCatching { repeat(3) { compose.onNodeWithTag("pc_list").performTouchInput { swipeUp() } } }; shot("14_parcels_scrolled")
+            go("parcels_setup"); compose.waitUntil(5_000) { hasTag("pc_setup_screen") }; shot("15_parcels_setup")
+            go("today"); compose.waitForIdle(); shot("16_today_parcels")
             go("appliance/dryer-test"); compose.waitForIdle()
             runCatching { compose.onAllNodesWithText(str(R.string.apl_tab_wash)).onFirst().performClick() }
             shot("10_dryer")
