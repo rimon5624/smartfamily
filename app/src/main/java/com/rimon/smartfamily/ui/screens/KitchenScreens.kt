@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import com.rimon.smartfamily.ui.components.SfTopAppBar
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -341,7 +344,7 @@ fun RecipeDetailScreen(vm: KitchenViewModel, viewer: Viewer, recipeId: String, o
                         Icon(Icons.Outlined.AddShoppingCart, null); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.rec_add_missing))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                     OutlinedButton(onClick = { vm.markCooked(recipe.id) }) { Text(stringResource(R.string.rec_cooked)) }
                     OutlinedButton(onClick = { vm.clearIdeas(); ideasTitle = ""; vm.completeMeal(recipe) }) {
                         Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.rec_complete_meal))
@@ -555,11 +558,11 @@ fun CookingScreen(vm: KitchenViewModel, recipeId: String, onBack: () -> Unit) {
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { if (index > 0) index-- }, enabled = index > 0, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(R.string.rec_prev)) }
+                OutlinedButton(onClick = { if (index > 0) index-- }, enabled = index > 0, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(stringResource(R.string.rec_prev), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 if (index < steps.lastIndex) {
-                    Button(onClick = { index++ }, modifier = Modifier.weight(2f).height(56.dp)) { Text(stringResource(R.string.rec_next), fontSize = 18.sp) }
+                    Button(onClick = { index++ }, modifier = Modifier.weight(2f).heightIn(min = 56.dp)) { Text(stringResource(R.string.rec_next), fontSize = 18.sp) }
                 } else {
-                    Button(onClick = { vm.markCooked(recipe.id); onBack() }, modifier = Modifier.weight(2f).height(56.dp)) { Text(stringResource(R.string.rec_finish_cooking), fontSize = 18.sp) }
+                    Button(onClick = { vm.markCooked(recipe.id); onBack() }, modifier = Modifier.weight(2f).heightIn(min = 56.dp)) { Text(stringResource(R.string.rec_finish_cooking), fontSize = 18.sp) }
                 }
             }
         }

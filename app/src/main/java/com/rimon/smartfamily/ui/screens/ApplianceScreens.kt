@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.ui.platform.testTag
@@ -678,7 +680,7 @@ private fun InfoTab(vm: ApplianceViewModel, viewer: Viewer, a: ApplianceEntity, 
                 Text(a.ecosystem + " · " + a.externalId.take(12), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { vm.link(a, "", null) }) { Text(stringResource(R.string.sh_unlink)) }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (vm.homeConnectConnected) OutlinedButton(onClick = { vm.loadDevices("home_connect"); linking = "home_connect" }) { Text("Home Connect") }
                     if (vm.smartThingsConnected) OutlinedButton(onClick = { vm.loadDevices("smartthings"); linking = "smartthings" }) { Text("SmartThings") }
                 }

@@ -906,7 +906,7 @@
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
-    <string name="whats_new_body">• Parcels: messages from every Israeli delivery company are understood — Cheetah, HFD, Boxit, Israel Post and more, including numbers made of digits only and \"waiting at &lt;place&gt;, &lt;address&gt;\"\n• The original message is kept with each parcel; its links open only through the safety check\n• \"To check\" cards show what was understood before you add them\n• Reminders: daily at your time and days, \"Remind me\" on a parcel, and the day before the last pick-up day\n• Messages already received are read again with the new recognition</string>
+    <string name="whats_new_body">• Buttons fit with a large font and display size (Samsung): \"Collected\" is now a full-width button, words are never cut\n• Parcels can be sorted: newest, oldest, or by the last pick-up day\n• Parcels: messages from every Israeli delivery company are understood — Cheetah, HFD, Boxit, Israel Post and more, including numbers made of digits only and \"waiting at &lt;place&gt;, &lt;address&gt;\"\n• The original message is kept with each parcel; its links open only through the safety check\n• \"To check\" cards show what was understood before you add them\n• Reminders: daily at your time and days, \"Remind me\" on a parcel, and the day before the last pick-up day\n• Messages already received are read again with the new recognition</string>
     <string name="prices_comparable">Comparable: %1$s (%2$d items)</string>
     <string name="budget_over">This category is at %1$s%% of its monthly limit</string>
     <string name="budget_near">This category reached %1$s%% of its monthly limit</string>
@@ -1762,4 +1762,8 @@
     <string name="pc_found_none">No details were found — you can add it and fill them in.</string>
     <string name="pc_s_rem">Reminders</string>
     <string name="pc_s_rem_body">A daily reminder while parcels wait, and a reminder before the last pick-up day. On each parcel you can also tap \"Remind me\".</string>
+    <string name="pc_sort">Sort</string>
+    <string name="pc_sort_new">Newest first</string>
+    <string name="pc_sort_old">Oldest first</string>
+    <string name="pc_sort_deadline">By last pick-up day</string>
 </resources>

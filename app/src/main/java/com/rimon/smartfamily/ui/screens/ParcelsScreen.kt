@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AlarmOn
@@ -148,6 +153,7 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
     var remSettings by remember { mutableStateOf(false) }
     var reminding by remember { mutableStateOf<ShownParcel?>(null) }
     var remTick by remember { mutableIntStateOf(0) }
+    var sort by remember { mutableStateOf(ParcelInbox.sortMode(context)) }
     var original by remember { mutableStateOf<Triple<String, String?, String>?>(null) }   // text, sender, family-context text for the gate
     val captureOn = ParcelInbox.smsOn(context) || ParcelNotificationListener.enabled(context)
     fun name(u: String) = members.firstOrNull { it.userId == u }?.displayName?.ifBlank { null } ?: if (u == viewer.userId) context.getString(R.string.pc_me) else "?"
@@ -170,9 +176,15 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
                 modifier = Modifier.testTag("pc_add"))
         },
     ) { inner ->
-        val waiting = list.orEmpty().filter { it.e.status != "COLLECTED" }
-        val done = list.orEmpty().filter { it.e.status == "COLLECTED" }
-        val myReview = review.filter { it.familyId.isBlank() || it.familyId == viewer.familyId }
+        val waiting = list.orEmpty().filter { it.e.status != "COLLECTED" }.let { l ->
+            when (sort) {
+                "OLD" -> l.sortedBy { it.e.arrivedAt }
+                "DEADLINE" -> l.sortedWith(compareBy<ShownParcel> { it.d?.deadlineAt ?: Long.MAX_VALUE }.thenByDescending { it.e.arrivedAt })
+                else -> l.sortedByDescending { it.e.arrivedAt }
+            }
+        }
+        val done = list.orEmpty().filter { it.e.status == "COLLECTED" }.sortedByDescending { it.e.collectedAt ?: it.e.updatedAt }
+        val myReview = review.filter { it.familyId.isBlank() || it.familyId == viewer.familyId }.sortedByDescending { it.at }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -197,6 +209,14 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
             }
             if (list != null && waiting.isEmpty() && myReview.isEmpty()) item { EmptyParcels() }
             if (waiting.isNotEmpty()) item { SectionHeader(stringResource(R.string.pc_waiting, waiting.size), null) }
+            if (waiting.size > 1) item {
+                Row(Modifier.horizontalScroll(rememberScrollState()).testTag("pc_sort"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Outlined.Sort, stringResource(R.string.pc_sort), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf("NEW" to R.string.pc_sort_new, "OLD" to R.string.pc_sort_old, "DEADLINE" to R.string.pc_sort_deadline).forEach { (k, label) ->
+                        FilterChip(selected = sort == k, onClick = { sort = k; ParcelInbox.setSortMode(context, k) }, label = { Text(stringResource(label)) })
+                    }
+                }
+            }
             items(waiting, key = { it.e.id }) { p ->
                 ParcelCard(p, viewer, ::name,
                     onClaim = { vm.claim(p.e) }, onUnclaim = { vm.unclaim(p.e) }, onCollected = { vm.collected(p.e) },
@@ -319,20 +339,35 @@ private fun ParcelCard(
                 if (d.link.isNotBlank()) AssistChip(onClick = onLink, label = { Text(stringResource(R.string.pc_link)) },
                     leadingIcon = { Icon(if (p.e.linkVerdict == "SAFE") Icons.Outlined.VerifiedUser else Icons.Outlined.GppMaybe, null, Modifier.size(16.dp)) })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (d.place.isNotBlank() || d.address.isNotBlank() || d.lat != null) OutlinedButton(onClick = {
+            // 2.4.1: secondary actions share one row equally; "Collected" is the main action, full width on its own row —
+            // nothing is squeezed with a large font / display size (Samsung)
+            val canNav = d.place.isNotBlank() || d.address.isNotBlank() || d.lat != null
+            val claimAction = !claimed || p.e.claimedBy == viewer.userId
+            if (canNav || claimAction) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (canNav) OutlinedButton(onClick = {
                     val q = if (d.lat != null && d.lng != null) "${d.lat},${d.lng}" else Uri.encode(listOf(d.place, d.address).filter { it.isNotBlank() }.joinToString(", "))
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }) { Icon(Icons.Outlined.Navigation, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.pc_navigate)) }
-                if (!claimed) OutlinedButton(onClick = onClaim) { Icon(Icons.Outlined.DirectionsWalk, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.pc_claim)) }
-                else if (p.e.claimedBy == viewer.userId) TextButton(onClick = onUnclaim) { Text(stringResource(R.string.pc_unclaim)) }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = onCollected, modifier = Modifier.testTag("pc_collected")) {
-                    Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.pc_collected))
+                }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = TightPad) { BtnLabel(Icons.Outlined.Navigation, stringResource(R.string.pc_navigate)) }
+                if (!claimed) OutlinedButton(onClick = onClaim, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = TightPad) {
+                    BtnLabel(Icons.Outlined.DirectionsWalk, stringResource(R.string.pc_claim))
                 }
+                else if (claimAction) OutlinedButton(onClick = onUnclaim, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = TightPad) { BtnLabel(null, stringResource(R.string.pc_unclaim)) }
+            }
+            Button(onClick = onCollected, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("pc_collected")) {
+                BtnLabel(Icons.Outlined.CheckCircle, stringResource(R.string.pc_collected), big = true)
             }
         }
     }
+}
+
+private val TightPad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+/** A button label that never cuts a word: icon + text, centred, wraps to a second line when there is no room. */
+@Composable
+private fun BtnLabel(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, big: Boolean = false) {
+    if (icon != null) { Icon(icon, null, Modifier.size(if (big) 20.dp else 18.dp)); Spacer(Modifier.width(6.dp)) }
+    Text(text, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge)
 }
 
 @Composable
@@ -394,14 +429,15 @@ private fun ReviewCard(r: ReviewItem, onAdd: () -> Unit, onDismiss: () -> Unit, 
             }
             if (danger) Text(stringResource(R.string.pc_r_danger_tip), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (danger) Button(onClick = onDismiss) { Text(stringResource(R.string.pc_r_delete)) }
-                else {
-                    Button(onClick = onAdd, modifier = Modifier.testTag("pc_review_add")) { Text(stringResource(R.string.pc_r_add)) }
-                    OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.pc_r_not)) }
+                if (danger) {
+                    Button(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = TightPad) { BtnLabel(null, stringResource(R.string.pc_r_delete)) }
+                    OutlinedButton(onClick = onAdd, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = TightPad) { BtnLabel(null, stringResource(R.string.pc_r_add_no_link)) }
+                } else {
+                    Button(onClick = onAdd, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pc_review_add"), contentPadding = TightPad) { BtnLabel(null, stringResource(R.string.pc_r_add)) }
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = TightPad) { BtnLabel(null, stringResource(R.string.pc_r_not)) }
                 }
-                if (!danger && r.details.link.isNotBlank()) TextButton(onClick = onLink) { Icon(Icons.Outlined.Link, null, Modifier.size(16.dp)); Text(" " + stringResource(R.string.pc_link)) }
-                if (danger) OutlinedButton(onClick = onAdd) { Text(stringResource(R.string.pc_r_add_no_link)) }
             }
+            if (!danger && r.details.link.isNotBlank()) TextButton(onClick = onLink) { BtnLabel(Icons.Outlined.Link, stringResource(R.string.pc_link)) }
         }
     }
 }

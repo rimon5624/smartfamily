@@ -63,6 +63,9 @@ object ParcelInbox {
     fun trusted(c: Context): Set<String> = prefs(c).getStringSet("trusted", emptySet()) ?: emptySet()
     fun trust(c: Context, host: String) = prefs(c).edit().putStringSet("trusted", trusted(c) + host.lowercase()).apply()
     fun untrust(c: Context, host: String) = prefs(c).edit().putStringSet("trusted", trusted(c) - host).apply()
+    /** 2.4.1 list order on this phone: NEW (newest first), OLD (oldest first), DEADLINE (closest last pick-up day first). */
+    fun sortMode(c: Context): String = prefs(c).getString("sort", "NEW") ?: "NEW"
+    fun setSortMode(c: Context, m: String) = prefs(c).edit().putString("sort", m).apply()
     fun safeBrowsingKey(c: Context): String? = container(c).crypto.get(SB_KEY)
     fun setSafeBrowsingKey(c: Context, k: String?) = container(c).crypto.put(SB_KEY, k?.trim()?.ifBlank { null })
 

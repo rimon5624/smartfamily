@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import android.Manifest
@@ -147,7 +149,7 @@ fun ParcelSetupScreen(vm: ParcelsViewModel, onBack: () -> Unit) {
                 CopyValue("API restrictions", "Safe Browsing API")
                 OutlinedTextField(sbKey, { sbKey = it.trim() }, label = { Text(stringResource(R.string.pc_s3_key)) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(enabled = sbKey.isNotBlank(), onClick = { vm.testSafeBrowsing(sbKey) }) { Text(stringResource(R.string.ai_test)) }
                     Button(enabled = sb == "ok", onClick = { ParcelInbox.setSafeBrowsingKey(context, sbKey); sbKey = ""; hasKey = true }) { Text(stringResource(R.string.save)) }
                     if (hasKey) TextButton(onClick = { ParcelInbox.setSafeBrowsingKey(context, null); hasKey = false }) { Text(stringResource(R.string.ai_remove)) }

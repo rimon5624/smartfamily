@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import com.rimon.smartfamily.ui.components.SfTopAppBar
@@ -518,7 +520,7 @@ private fun DaySheetContent(d: LocalDate, city: ZmanimCity, items: List<CalItem>
         Spacer(Modifier.height(8.dp))
         ItemRows(items, viewer, onEditEvent, onEditDate)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!viewer.isChild) {
                 FilledTonalButton(onClick = onNewEvent) { Text(stringResource(R.string.cal_add_event)) }
                 OutlinedButton(onClick = onNewDate) { Text(stringResource(R.string.cal_add_date)) }
