@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.security.MessageDigest
@@ -123,19 +124,60 @@ object LinkGuard {
 
     private fun sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
 
-    /** true = on Google's lists, false = not, null = could not check. Only 4-byte prefixes leave the phone. */
+    /** Last Safe Browsing problem in plain words (for the setup screen), or null. */
+    @Volatile var lastError: String? = null
+
+    /**
+     * true = on Google's lists, false = not, null = could not check. Only 4-byte hash prefixes leave the phone:
+     * v5 hashes:search first, then (if v5 is not available for the key) the long-standing v4 fullHashes:find.
+     */
     suspend fun safeBrowsing(url: String, key: String): Boolean? = withContext(Dispatchers.IO) {
         val full = expressions(url).map { sha(it) }
         if (full.isEmpty()) return@withContext null
-        val q = full.joinToString("&") { "hashPrefixes=" + java.net.URLEncoder.encode(Base64.encodeToString(it.copyOf(4), Base64.NO_WRAP), "UTF-8") }
-        runCatching {
-            http.newCall(Request.Builder().url("https://safebrowsing.googleapis.com/v5/hashes:search?key=${java.net.URLEncoder.encode(key, "UTF-8")}&$q").build()).execute().use { r ->
-                if (!r.isSuccessful) return@runCatching null
-                val o = json.parseToJsonElement(r.body?.string().orEmpty().ifBlank { "{}" }).jsonObject
-                val got = o["fullHashes"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["fullHash"]?.jsonPrimitive?.contentOrNull }
-                    .map { Base64.decode(it, Base64.DEFAULT).toList() }.toSet()
-                full.any { it.toList() in got }
-            }
-        }.getOrNull()
+        val prefixes = full.map { Base64.encodeToString(it.copyOf(4), Base64.NO_WRAP) }.distinct()
+        val fullSet = full.map { it.toList() }.toSet()
+        lastError = null
+        v5(prefixes, key, fullSet) ?: v4(prefixes, key, fullSet)
+    }
+
+    private fun v5(prefixes: List<String>, key: String, full: Set<List<Byte>>): Boolean? = runCatching {
+        val q = prefixes.joinToString("&") { "hashPrefixes=" + java.net.URLEncoder.encode(it, "UTF-8") }
+        http.newCall(Request.Builder().url("https://safebrowsing.googleapis.com/v5/hashes:search?key=${java.net.URLEncoder.encode(key, "UTF-8")}&$q")
+            .header("Accept", "application/json").build()).execute().use { r ->
+            val body = r.body?.string().orEmpty()
+            if (!r.isSuccessful) { lastError = googleError(r.code, body); return@runCatching null }
+            if (!body.trimStart().startsWith("{")) return@runCatching null
+            val o = json.parseToJsonElement(body).jsonObject
+            val got = o["fullHashes"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["fullHash"]?.jsonPrimitive?.contentOrNull }
+                .map { Base64.decode(it, Base64.DEFAULT).toList() }
+            got.any { it in full }
+        }
+    }.getOrNull()
+
+    private fun v4(prefixes: List<String>, key: String, full: Set<List<Byte>>): Boolean? = runCatching {
+        val entries = prefixes.joinToString(",") { "{\"hash\":\"$it\"}" }
+        val body = """{"client":{"clientId":"smartfamily","clientVersion":"2.3"},"clientStates":[],
+            "threatInfo":{"threatTypes":["MALWARE","SOCIAL_ENGINEERING","UNWANTED_SOFTWARE","POTENTIALLY_HARMFUL_APPLICATION"],
+            "platformTypes":["ANY_PLATFORM"],"threatEntryTypes":["URL"],"threatEntries":[$entries]}}"""
+        val req = Request.Builder().url("https://safebrowsing.googleapis.com/v4/fullHashes:find?key=${java.net.URLEncoder.encode(key, "UTF-8")}")
+            .post(okhttp3.RequestBody.create("application/json".toMediaTypeOrNull(), body)).build()
+        http.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) { lastError = googleError(r.code, text); return@runCatching null }
+            lastError = null
+            val o = json.parseToJsonElement(text.ifBlank { "{}" }).jsonObject
+            val got = o["matches"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["threat"]?.jsonObject?.get("hash")?.jsonPrimitive?.contentOrNull }
+                .map { Base64.decode(it, Base64.DEFAULT).toList() }
+            got.any { it in full }
+        }
+    }.getOrElse { e -> if (e is java.net.UnknownHostException) lastError = "offline"; null }
+
+    /** Google's error as a short reason key the setup screen explains. */
+    private fun googleError(code: Int, body: String): String = when {
+        body.contains("API_KEY_INVALID") || body.contains("API key not valid") -> "badkey"
+        body.contains("SERVICE_DISABLED") || body.contains("has not been used") || body.contains("is disabled") -> "disabled"
+        body.contains("API_KEY_SERVICE_BLOCKED") || body.contains("are blocked") -> "restricted"
+        code == 429 -> "quota"
+        else -> "http:$code " + (Regex("\"message\"\\s*:\\s*\"([^\"]{0,120})").find(body)?.groupValues?.get(1) ?: "")
     }
 }

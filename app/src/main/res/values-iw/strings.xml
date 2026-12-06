@@ -1707,4 +1707,12 @@
     <string name="pc_s5">שיתוף מכל אפליקציה</string>
     <string name="pc_s5_body">בוואטסאפ, במייל או ב-SMS: לחיצה ארוכה על ההודעה ← שיתוף ← \"הוספה לחבילות\". ההודעה עוברת את אותן בדיקות.</string>
     <string name="pc_now">עכשיו</string>
+    <string name="pc_s3_a">1. פותחים את דף ה-Safe Browsing API ולוחצים \"Enable\" (אם כתוב \"Manage\", הוא כבר מופעל).</string>
+    <string name="pc_s3_b">2. פותחים את Credentials ← \"+ Create credentials\" ← \"API key\", ומעתיקים את המפתח (מתחיל ב-AIza).</string>
+    <string name="pc_s3_c">3. מומלץ: \"Edit API key\" ← API restrictions ← Restrict key ← מסמנים רק את:</string>
+    <string name="pc_s3_credentials">Credentials (יצירת מפתח)</string>
+    <string name="pc_s3_e_badkey">Google אומרת שהמפתח לא תקין. העתיקו אותו שוב מ-Credentials.</string>
+    <string name="pc_s3_e_disabled">ה-Safe Browsing API לא מופעל בפרויקט של המפתח. הפעילו אותו (שלב 1), חכו 2–5 דקות ובדקו שוב.</string>
+    <string name="pc_s3_e_restricted">המפתח מוגבל לממשקים אחרים. ב-\"Edit API key\" הוסיפו את \"Safe Browsing API\" להגבלות שלו.</string>
+    <string name="pc_s3_e_quota">יותר מדי בדיקות כרגע. נסו שוב בעוד דקה.</string>
 </resources>

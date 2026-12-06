@@ -1711,4 +1711,12 @@
     <string name="pc_s5">Share from any app</string>
     <string name="pc_s5_body">In WhatsApp, e-mail or SMS: long-press the message → Share → \"Add to parcels\". It goes through the same checks.</string>
     <string name="pc_now">just now</string>
+    <string name="pc_s3_a">1. Open the Safe Browsing API page and tap \"Enable\" (if it says \"Manage\", it is already on).</string>
+    <string name="pc_s3_b">2. Open Credentials → \"+ Create credentials\" → \"API key\", and copy the key (it starts with AIza).</string>
+    <string name="pc_s3_c">3. Recommended: \"Edit API key\" → API restrictions → Restrict key → tick only:</string>
+    <string name="pc_s3_credentials">Credentials (create a key)</string>
+    <string name="pc_s3_e_badkey">Google says the key is not valid. Copy it again from Credentials.</string>
+    <string name="pc_s3_e_disabled">The Safe Browsing API is not enabled for this key\'s project. Enable it (step 1), wait 2–5 minutes and test again.</string>
+    <string name="pc_s3_e_restricted">The key is restricted to other APIs. In \"Edit API key\" add \"Safe Browsing API\" to its restrictions.</string>
+    <string name="pc_s3_e_quota">Too many checks right now. Try again in a minute.</string>
 </resources>

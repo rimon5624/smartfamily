@@ -138,8 +138,13 @@ fun ParcelSetupScreen(vm: ParcelsViewModel, onBack: () -> Unit) {
 
             GuideStep(3, stringResource(R.string.pc_s3), stringResource(R.string.pc_s3_body), done = hasKey) {
                 Text(stringResource(R.string.pc_s3_without), style = MaterialTheme.typography.bodySmall)
+                // 2.3.1: the full path — enabling the API alone does not show a key
+                Text(stringResource(R.string.pc_s3_a), style = MaterialTheme.typography.bodySmall)
                 OpenSiteButton(stringResource(R.string.pc_s3_console), "https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com")
-                CopyValue("API", "Safe Browsing API")
+                Text(stringResource(R.string.pc_s3_b), style = MaterialTheme.typography.bodySmall)
+                OpenSiteButton(stringResource(R.string.pc_s3_credentials), "https://console.cloud.google.com/apis/credentials")
+                Text(stringResource(R.string.pc_s3_c), style = MaterialTheme.typography.bodySmall)
+                CopyValue("API restrictions", "Safe Browsing API")
                 OutlinedTextField(sbKey, { sbKey = it.trim() }, label = { Text(stringResource(R.string.pc_s3_key)) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,7 +152,20 @@ fun ParcelSetupScreen(vm: ParcelsViewModel, onBack: () -> Unit) {
                     Button(enabled = sb == "ok", onClick = { ParcelInbox.setSafeBrowsingKey(context, sbKey); sbKey = ""; hasKey = true }) { Text(stringResource(R.string.save)) }
                     if (hasKey) TextButton(onClick = { ParcelInbox.setSafeBrowsingKey(context, null); hasKey = false }) { Text(stringResource(R.string.ai_remove)) }
                 }
-                sb?.let { TestResult(if (it == "…") null else it == "ok", stringResource(when (it) { "…" -> R.string.nc_sending; "ok" -> R.string.pc_s3_ok; "nomatch" -> R.string.pc_s3_nomatch; else -> R.string.pc_s3_error })) }
+                sb?.let { r ->
+                    val err = r.removePrefix("error:")
+                    TestResult(if (r == "…") null else r == "ok", when {
+                        r == "…" -> stringResource(R.string.nc_sending)
+                        r == "ok" -> stringResource(R.string.pc_s3_ok)
+                        r == "nomatch" -> stringResource(R.string.pc_s3_nomatch)
+                        err == "badkey" -> stringResource(R.string.pc_s3_e_badkey)
+                        err == "disabled" -> stringResource(R.string.pc_s3_e_disabled)
+                        err == "restricted" -> stringResource(R.string.pc_s3_e_restricted)
+                        err == "quota" -> stringResource(R.string.pc_s3_e_quota)
+                        err == "offline" -> stringResource(R.string.ai_check_offline)
+                        else -> stringResource(R.string.pc_s3_error) + if (err.isNotBlank()) " ($err)" else ""
+                    })
+                }
                 Text(stringResource(R.string.pc_sb_notice), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val trusted = remember(tick) { ParcelInbox.trusted(context) }
                 if (trusted.isNotEmpty()) {

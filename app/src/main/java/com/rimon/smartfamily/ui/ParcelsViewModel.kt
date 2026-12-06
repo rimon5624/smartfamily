@@ -78,7 +78,7 @@ class ParcelsViewModel(app: Application) : AndroidViewModel(app) {
         _sbTest.value = "…"
         // Google's official test page is on the phishing list; a working key must report it.
         _sbTest.value = when (LinkGuard.safeBrowsing("http://testsafebrowsing.appspot.com/s/phishing.html", key.trim())) {
-            true -> "ok"; false -> "nomatch"; null -> "error"
+            true -> "ok"; false -> "nomatch"; null -> "error:" + (LinkGuard.lastError ?: "")
         }
     }
 }
