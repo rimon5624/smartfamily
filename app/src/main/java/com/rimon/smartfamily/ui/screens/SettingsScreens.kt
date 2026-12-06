@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import com.rimon.smartfamily.ui.components.SfTopAppBar
@@ -421,7 +423,7 @@ fun CloudScreen(vm: AppViewModel, onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.syncNow() }, enabled = !busy) { Text(stringResource(R.string.cloud_sync_now)) }
                 OutlinedButton(onClick = { vm.signOut() }, enabled = !busy) { Text(stringResource(R.string.cloud_sign_out)) }
             }
@@ -445,7 +447,7 @@ fun CloudScreen(vm: AppViewModel, onBack: () -> Unit) {
             // 2.2: a new account needs a strong password (free check on the phone; Supabase's leak check is [PAID])
             val weak = com.rimon.smartfamily.security.PasswordRules.problem(password, email)
             if (password.isNotEmpty() && weak != null) Text(stringResource(weak), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.signIn(email, password) }, enabled = ready) { Text(stringResource(R.string.cloud_sign_in)) }
                 OutlinedButton(onClick = { vm.signUp(email, password) }, enabled = ready && weak == null) { Text(stringResource(R.string.cloud_sign_up)) }
             }
@@ -485,7 +487,7 @@ fun CloudScreen(vm: AppViewModel, onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 val cloudTest by vm.cloudTest.collectAsStateWithLifecycle()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.testCloud(url, key) }, enabled = url.isNotBlank() && key.isNotBlank()) { Text(stringResource(R.string.ai_test)) }
                     Button(onClick = { vm.saveConnection(url, key) }, enabled = url.isNotBlank() && key.isNotBlank() && !busy) {
                         Text(stringResource(R.string.cloud_save))

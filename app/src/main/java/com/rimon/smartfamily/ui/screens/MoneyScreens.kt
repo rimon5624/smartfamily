@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +116,7 @@ fun MoneyScreen(vm: RecordsViewModel, viewer: Viewer, startTab: Int, onBack: () 
                                 Text(shekels(balance), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                                     color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                             }
-                            if (canEdit) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (canEdit) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilledTonalButton(onClick = { editPocket = PocketEntryEntity(id = vm.id(), familyId = viewer.familyId, userId = k.userId, amount = 0.0, date = System.currentTimeMillis(), kind = "ALLOWANCE") }) { Text(stringResource(R.string.money_deposit)) }
                                 OutlinedButton(onClick = { editPocket = PocketEntryEntity(id = vm.id(), familyId = viewer.familyId, userId = k.userId, amount = -0.0, date = System.currentTimeMillis()) }) { Text(stringResource(R.string.money_spend)) }
                             }

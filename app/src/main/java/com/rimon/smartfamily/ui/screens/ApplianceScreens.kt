@@ -375,7 +375,7 @@ private fun ProfileSources(vm: ApplianceViewModel, a: ApplianceEntity, scrollabl
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.apl_with_ai_chat), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.apl_ai_chat_steps), style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { clipboard.setText(AnnotatedString(vm.aiChatPrompt(a))) }) {
                         Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.apl_copy_prompt))
                     }
@@ -595,7 +595,7 @@ private fun WashTab(vm: ApplianceViewModel, viewer: Viewer, a: ApplianceEntity, 
                     if (advice.extras.isNotEmpty()) Text(advice.extras.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                     Text(advice.reason, style = MaterialTheme.typography.bodySmall)
                     val minutes = advice.program?.durationMinutes ?: 0
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                         if (minutes > 0) {
                             FilledTonalButton(onClick = {
                                 runCatching {
@@ -803,7 +803,7 @@ fun SmartHomeScreen(vm: ApplianceViewModel, clientId: String, onBack: () -> Unit
                 com.rimon.smartfamily.ui.components.GuideStep(2, stringResource(R.string.st_step2_title), null) {
                     OutlinedTextField(token, { token = it.trim() }, label = { Text(stringResource(R.string.sh_st_token)) }, singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = token.isNotBlank(), onClick = { vm.setSmartThingsToken(token); token = ""; stOn = true; vm.testSmartThings() }) { Text(stringResource(R.string.save)) }
                         if (stOn) OutlinedButton(onClick = { vm.testSmartThings() }) { Text(stringResource(R.string.ai_test)) }
                     }

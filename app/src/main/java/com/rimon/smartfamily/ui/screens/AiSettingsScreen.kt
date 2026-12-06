@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import android.content.ClipboardManager
@@ -139,7 +141,7 @@ fun AiSettingsScreen(vm: ShoppingViewModel, currentModel: String, privacyMode: B
                     value = key, onValueChange = { key = it.trim() }, label = { Text(stringResource(R.string.ai_key)) },
                     singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().testTag("ai_key"),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = key.isNotBlank(), onClick = {
                         vm.saveAi(key, model); key = ""; masked = vm.maskedKey(); vm.loadModels(); vm.testModel(model)
                     }) { Text(stringResource(R.string.ai_save)) }

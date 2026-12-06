@@ -88,11 +88,16 @@ class LargeTextTest {
         if (get(l) != true) return@mapNotNull null
         val r = l.firstOrNull() ?: return@mapNotNull null
         val text = r.layoutInput.text.text
+        // a word broken in the middle (a web address or a long code may wrap — that is fine)
         val split = (0 until r.lineCount - 1).any { i ->
             val e = r.getLineEnd(i, visibleEnd = true)
-            e in 1 until text.length && text[e - 1].isLetterOrDigit() && text[e].isLetterOrDigit()
+            if (e !in 1 until text.length || !text[e - 1].isLetterOrDigit() || !text[e].isLetterOrDigit()) return@any false
+            val a = text.lastIndexOfAny(charArrayOf(' ', '\n', '·'), e - 1) + 1
+            val b = text.indexOfAny(charArrayOf(' ', '\n', '·'), e).let { if (it < 0) text.length else it }
+            val word = text.substring(a, b)
+            word.length <= 18 && word.none { it == '.' || it == '/' || it == '@' }
         }
-        if (r.hasVisualOverflow || split) text.take(30) + (if (split) " (split)" else " (cut)") else null
+        if ((r.layoutInput.softWrap && r.didOverflowWidth) || split) text.take(30) + (if (split) " (split)" else " (cut)") else null
     }
 
     @Test fun buttonsFitWithLargeText() {

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.components
 
 import android.content.Intent
@@ -10,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -62,7 +66,13 @@ fun OpenSiteButton(label: String, url: String, modifier: Modifier = Modifier) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }, modifier = modifier) {
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-        Text("  $label" + if (host.isNotBlank()) " · $host" else "")
+        Spacer(Modifier.width(8.dp))
+        // 2.4.1: the name and the site on separate lines, so a large font never cuts the address in the middle
+        androidx.compose.foundation.layout.Column {
+            Text(label)
+            if (host.isNotBlank()) Text(host, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -70,9 +80,10 @@ fun OpenSiteButton(label: String, url: String, modifier: Modifier = Modifier) {
 @Composable
 fun CopyValue(label: String, value: String) {
     val clip = LocalClipboardManager.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$label:", style = MaterialTheme.typography.bodyMedium)
-        AssistChip(onClick = { clip.setText(AnnotatedString(value)) }, label = { Text(value) },
+    // 2.4.1: wraps (label above the value) when there is no room side by side — the value is never split
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("$label:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.align(Alignment.CenterVertically))
+        AssistChip(onClick = { clip.setText(AnnotatedString(value)) }, label = { Text(value, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             trailingIcon = { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), Modifier.size(16.dp)) })
     }
 }

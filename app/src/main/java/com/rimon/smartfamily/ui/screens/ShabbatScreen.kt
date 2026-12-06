@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.foundation.clickable
@@ -128,7 +130,7 @@ fun ShabbatScreen(vm: RecordsViewModel, life: HomeLifeViewModel, kitchen: Kitche
             }
             item {
                 Text(stringResource(R.string.shabbat_guests), style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         extras.createPoll(viewer.familyId, if (hebrew) "מי בא אלינו לשבת?" else "Who is coming for Shabbat?", if (hebrew) listOf("מגיעים לליל שבת", "מגיעים לצהריים", "לא השבוע") else listOf("Friday night", "Shabbat lunch", "Not this week"), true, false, 0L)
                         onPolls()

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.runtime.remember
@@ -127,7 +129,7 @@ fun OnboardingScreen(vm: AppViewModel) {
         }
 
         if (step > 0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { step-- }) { Text(stringResource(R.string.back)) }
                 // the choice step and the join step have their own buttons
                 if (step != 2 && !(joining && step == 3)) {
@@ -200,7 +202,7 @@ private fun JoinStep(vm: AppViewModel, name: String) {
                 val ready = email.contains('@') && password.length >= 6 && !busy
                 val weak = com.rimon.smartfamily.security.PasswordRules.problem(password, email)
                 if (password.isNotEmpty() && weak != null) Text(stringResource(weak) + " " + stringResource(R.string.pw_for_new), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = ready, onClick = { vm.setDisplayName(name); vm.signIn(email, password); refresh++ }) { Text(stringResource(R.string.cloud_sign_in)) }
                     androidx.compose.material3.OutlinedButton(enabled = ready && weak == null, onClick = { vm.setDisplayName(name); vm.signUp(email, password); refresh++ }) { Text(stringResource(R.string.cloud_sign_up)) }
                 }
@@ -211,7 +213,7 @@ private fun JoinStep(vm: AppViewModel, name: String) {
                 androidx.compose.material3.OutlinedTextField(code, { code = it.uppercase().trim() }, label = { Text(stringResource(R.string.join_code_hint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = code.length >= 4 && !busy, onClick = { vm.joinFromOnboarding(name, code) }) { Text(stringResource(R.string.join_send)) }
                     androidx.compose.material3.OutlinedButton(onClick = {
                         scope.launch {

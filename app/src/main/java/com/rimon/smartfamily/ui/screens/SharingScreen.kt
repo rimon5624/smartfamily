@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import com.rimon.smartfamily.ui.components.SfTopAppBar
@@ -128,7 +130,7 @@ fun SharingScreen(vm: ShareViewModel, familyId: String, isAdmin: Boolean, onBack
             if (incoming.isNotEmpty()) item { Text(stringResource(R.string.share_incoming), style = MaterialTheme.typography.titleMedium) }
             items(incoming, key = { "i" + it.id }) { s ->
                 ShareCard(s, from = true) {
-                    if (s.status == "PENDING" && isAdmin) Row {
+                    if (s.status == "PENDING" && isAdmin) androidx.compose.foundation.layout.FlowRow {
                         Button(onClick = { vm.decide(s, true) }) { Text(stringResource(R.string.share_accept)) }
                         Spacer(Modifier.size(8.dp))
                         OutlinedButton(onClick = { vm.decide(s, false) }) { Text(stringResource(R.string.share_decline)) }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.material.icons.outlined.MoreVert
@@ -381,7 +383,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                 }
             }
             item {
-                Row {
+                androidx.compose.foundation.layout.FlowRow {
                     TextButton(enabled = !viewer.isChild, onClick = { receiptPick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("🧾 " + stringResource(R.string.receipt_scan)) }
                     TextButton(enabled = !viewer.isChild, onClick = { limitFor = "food" }) { Text(stringResource(R.string.budget_set_limit)) }
                     TextButton(enabled = entries.isNotEmpty(), onClick = { exporter.launch("budget-%04d-%02d.csv".format(year, month + 1)) }) { Text(stringResource(R.string.budget_export)) }
@@ -443,7 +445,7 @@ private fun BudgetEntryDialog(e: BudgetEntryEntity, onDismiss: () -> Unit, onDel
             }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
-            Row {
+            androidx.compose.foundation.layout.FlowRow {
                 if (e.amount > 0) TextButton(onClick = onDelete) { Text(stringResource(R.string.delete)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
@@ -574,7 +576,7 @@ private fun HomeEntryDialog(vm: ExtrasViewModel, e: HomeEntryEntity, kinds: List
             }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
-            Row {
+            androidx.compose.foundation.layout.FlowRow {
                 if (e.title.isNotBlank()) TextButton(onClick = onDelete) { Text(stringResource(R.string.delete)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
@@ -631,7 +633,7 @@ fun PollsScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit) {
                         val best = options.indices.maxByOrNull { i -> voters.count { i.toString() in it.choices.split(',') } }
                         if (!viewer.isChild && best != null && voters.isNotEmpty()) {
                             var dayPick by remember { mutableStateOf(false) }
-                            Row {
+                            androidx.compose.foundation.layout.FlowRow {
                                 TextButton(onClick = { vm.pollToShopping(p, options[best]) }) { Text(stringResource(R.string.poll_to_shopping)) }
                                 TextButton(onClick = { dayPick = true }) { Text(stringResource(R.string.poll_to_meal)) }
                             }
@@ -644,7 +646,7 @@ fun PollsScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit) {
                                     }) { Text(stringResource(R.string.ok)) } }) { androidx.compose.material3.DatePicker(st) }
                             }
                         }
-                        if (p.createdBy == viewer.userId || viewer.canManage) Row {
+                        if (p.createdBy == viewer.userId || viewer.canManage) androidx.compose.foundation.layout.FlowRow {
                             if (!closed) TextButton(onClick = { vm.closePoll(p) }) { Text(stringResource(R.string.poll_close)) }
                             TextButton(onClick = { vm.deletePoll(p) }) { Text(stringResource(R.string.delete)) }
                         }

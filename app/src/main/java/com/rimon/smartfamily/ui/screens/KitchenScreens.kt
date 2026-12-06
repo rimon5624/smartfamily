@@ -650,7 +650,7 @@ private fun WeekPlanTab(vm: KitchenViewModel, viewer: Viewer, onOpenRecipe: (Str
                 TextButton(enabled = text.isNotBlank(), onClick = { vm.setPlan(viewer.familyId, date, slot, null, text.trim(), 4); picking = null }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                Row {
+                androidx.compose.foundation.layout.FlowRow {
                     if (existing != null) TextButton(onClick = { vm.clearPlan(existing.id); picking = null }) { Text(stringResource(R.string.plan_clear)) }
                     TextButton(onClick = { picking = null }) { Text(stringResource(R.string.cancel)) }
                 }
@@ -708,7 +708,7 @@ private fun PackedTab(vm: KitchenViewModel, viewer: Viewer) {
                             }
                         }
                         if (!viewer.isChild) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                                 FilledTonalButton(onClick = { vm.planWeek(p) }) { Text(stringResource(R.string.pck_plan)) }
                                 OutlinedButton(onClick = { vm.planWeekAi(p) }) {
                                     Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.pck_plan_ai))

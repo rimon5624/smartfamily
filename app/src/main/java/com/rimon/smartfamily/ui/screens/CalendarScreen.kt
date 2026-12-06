@@ -546,7 +546,7 @@ private fun DayPage(d: LocalDate, city: ZmanimCity, items: List<CalItem>, viewer
                 IconButton(onClick = { onStep(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) }
             }
             ItemRows(items, viewer, onEditEvent, onEditDate)
-            if (!viewer.isChild) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!viewer.isChild) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = onNewEvent) { Text(stringResource(R.string.cal_add_event)) }
                 OutlinedButton(onClick = onNewDate) { Text(stringResource(R.string.cal_add_date)) }
             }
