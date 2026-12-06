@@ -86,7 +86,7 @@ class BottomReachTest {
                         n.boundsInWindow.top < limit - 2 && n.boundsInWindow.bottom > limit + 2 && n.boundsInWindow.top < winH
                 }.map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString { t -> t.text }.orEmpty().take(30) }
                 val bmp = inst.uiAutomation.takeScreenshot()
-                File(shots, "b_$r.png").outputStream().use { bmp?.compress(Bitmap.CompressFormat.PNG, 80, it) }
+                File(shots, "b_${r.replace('/', '_')}.png").outputStream().use { bmp?.compress(Bitmap.CompressFormat.PNG, 80, it) }
                 if (cut.isNotEmpty()) problems += "$r: ${cut.distinct().take(3)}"
             }
         }
