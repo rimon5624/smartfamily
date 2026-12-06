@@ -671,6 +671,28 @@ data class TreePersonEntity(
     @Transient val dirty: Boolean = true,
 )
 
+@Serializable
+@Entity(tableName = "parcels", indices = [Index("familyId"), Index("dedupKey")])
+data class ParcelEntity(
+    @PrimaryKey val id: String,
+    @SerialName("family_id") val familyId: String,
+    val status: String = "WAITING",
+    val carrier: String = "",
+    @SerialName("store_name") val storeName: String = "",
+    val payload: String = "",
+    @SerialName("dedup_key") val dedupKey: String = "",
+    val source: String = "MANUAL",
+    @SerialName("link_verdict") val linkVerdict: String = "NONE",
+    @SerialName("arrived_at") val arrivedAt: Long = 0L,
+    @SerialName("claimed_by") val claimedBy: String = "",
+    @SerialName("collected_by") val collectedBy: String = "",
+    @SerialName("collected_at") val collectedAt: Long? = null,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+    @Transient val dirty: Boolean = true,
+)
+
 // Base DAOs: the feature DAOs in FeatureDaos.kt extend these and add their own queries.
 
 interface ChoreDaoBase {
@@ -1165,4 +1187,17 @@ interface TreePersonDaoBase {
     @Query("SELECT * FROM tree_people WHERE dirty = 1") suspend fun dirty(): List<TreePersonEntity>
     @Query("UPDATE tree_people SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
     @Query("DELETE FROM tree_people") suspend fun clear()
+}
+
+interface ParcelDaoBase {
+    @Query("SELECT * FROM parcels WHERE familyId = :familyId AND deletedAt IS NULL")
+    fun observeForFamily(familyId: String): Flow<List<ParcelEntity>>
+    @Query("SELECT * FROM parcels WHERE id = :id") suspend fun get(id: String): ParcelEntity?
+    @Query("SELECT * FROM parcels WHERE id = :id") fun observeOne(id: String): Flow<ParcelEntity?>
+    @Upsert suspend fun upsert(item: ParcelEntity)
+    @Upsert suspend fun upsertAll(items: List<ParcelEntity>)
+    @Query("SELECT * FROM parcels") suspend fun all(): List<ParcelEntity>
+    @Query("SELECT * FROM parcels WHERE dirty = 1") suspend fun dirty(): List<ParcelEntity>
+    @Query("UPDATE parcels SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
+    @Query("DELETE FROM parcels") suspend fun clear()
 }

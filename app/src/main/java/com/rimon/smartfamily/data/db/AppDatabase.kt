@@ -67,6 +67,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         PriceWatchEntity::class,
         PromoEntity::class,
         ScheduledMessageEntity::class,
+        ParcelEntity::class,
     ],
     version = SchemaInfo.DB_VERSION,
     exportSchema = true,
@@ -80,6 +81,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 10, to = 11), // 2.3 parcels
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -133,6 +135,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun routineSteps(): RoutineStepDao
     abstract fun routineChecks(): RoutineCheckDao
     abstract fun treePersons(): TreePersonDao
+    abstract fun parcels(): ParcelDao
     abstract fun scheduledMessages(): ScheduledMessageDao
     abstract fun priceExtras(): PriceExtrasDao
 

@@ -1,0 +1,218 @@
+package com.rimon.smartfamily.parcels
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.rimon.smartfamily.AppContainer
+import com.rimon.smartfamily.MainActivity
+import com.rimon.smartfamily.R
+import com.rimon.smartfamily.SmartFamilyApp
+import com.rimon.smartfamily.data.db.ParcelEntity
+import com.rimon.smartfamily.sync.SyncScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+import java.util.UUID
+
+/** A parcel message we were not sure about: kept on this phone only (encrypted) until the user decides. */
+@Serializable
+data class ReviewItem(
+    val id: String, val at: Long, val source: String, val sender: String, val text: String,
+    val details: ParcelDetails, val verdict: String, val reasons: List<String>, val host: String = "",
+    val bySafeBrowsing: Boolean = false, val familyId: String = "",
+)
+
+/**
+ * 2.3 the parcel pipeline. Every captured message goes through: parcel? (on the phone) → link check → then
+ *  - clearly a pick-up notice from a trusted / link-less source → added to the family's list and announced;
+ *  - not sure, or the link looks dangerous → put in "To check" on this phone, with a notification that asks;
+ *  - not about a parcel → dropped at once (never stored, never shown).
+ */
+object ParcelInbox {
+    private const val CHANNEL = "parcels"
+    private const val REVIEW_KEY = "parcel_review"
+    private const val SB_KEY = "safe_browsing_key"
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val lock = Mutex()
+    private val _review = MutableStateFlow<List<ReviewItem>>(emptyList())
+    val review = _review.asStateFlow()
+
+    private fun prefs(c: Context) = c.getSharedPreferences("sf_parcels", Context.MODE_PRIVATE)
+    private fun container(c: Context): AppContainer = (c.applicationContext as SmartFamilyApp).container
+
+    // ---- settings ----
+    fun smsOn(c: Context) = prefs(c).getBoolean("sms", false)
+    fun setSmsOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("sms", on).apply()
+    fun appsOn(c: Context): Set<String> = prefs(c).getStringSet("apps", DEFAULT_APPS) ?: DEFAULT_APPS
+    fun setAppsOn(c: Context, s: Set<String>) = prefs(c).edit().putStringSet("apps", s).apply()
+    fun nearbyOn(c: Context) = prefs(c).getBoolean("nearby", false)
+    fun setNearbyOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("nearby", on).apply()
+    fun trusted(c: Context): Set<String> = prefs(c).getStringSet("trusted", emptySet()) ?: emptySet()
+    fun trust(c: Context, host: String) = prefs(c).edit().putStringSet("trusted", trusted(c) + host.lowercase()).apply()
+    fun untrust(c: Context, host: String) = prefs(c).edit().putStringSet("trusted", trusted(c) - host).apply()
+    fun safeBrowsingKey(c: Context): String? = container(c).crypto.get(SB_KEY)
+    fun setSafeBrowsingKey(c: Context, k: String?) = container(c).crypto.put(SB_KEY, k?.trim()?.ifBlank { null })
+
+    val DEFAULT_APPS = setOf("com.whatsapp", "com.whatsapp.w4b", "com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider")
+    val APP_NAMES = linkedMapOf(
+        "com.whatsapp" to "WhatsApp", "com.whatsapp.w4b" to "WhatsApp Business", "com.google.android.gm" to "Gmail",
+        "com.microsoft.office.outlook" to "Outlook", "com.samsung.android.email.provider" to "Samsung Email",
+    )
+
+    // ---- review queue (encrypted at rest with the phone's keystore) ----
+    fun loadReview(c: Context): List<ReviewItem> {
+        val l = runCatching { container(c).crypto.get(REVIEW_KEY)?.let { json.decodeFromString<List<ReviewItem>>(it) } }.getOrNull().orEmpty()
+            .filter { System.currentTimeMillis() - it.at < 30L * 86_400_000L }
+        _review.value = l
+        return l
+    }
+    private fun saveReview(c: Context, l: List<ReviewItem>) { container(c).crypto.put(REVIEW_KEY, json.encodeToString(l.takeLast(40))); _review.value = l.takeLast(40) }
+    fun dismiss(c: Context, id: String) = saveReview(c, loadReview(c).filter { it.id != id })
+
+    /** The user confirmed a message: add it (a dangerous link is never kept). */
+    suspend fun approve(c: Context, item: ReviewItem) {
+        val keepLink = item.verdict != LinkGuard.Verdict.DANGER.name
+        add(c, item.familyId.ifBlank { container(c).settings.current().activeFamilyId }, item.details.copy(link = if (keepLink) item.details.link else ""),
+            item.source, if (keepLink) item.verdict else LinkGuard.Verdict.NONE.name, announce = false)
+        dismiss(c, item.id)
+    }
+
+    // ---- the pipeline ----
+    data class Outcome(val kind: String, val parsed: Parsed, val link: LinkGuard.Result?)   // kind: ignored | added | review | duplicate
+
+    /** Checks a text without storing anything (used by "paste a message" and the tests in the wizard). */
+    suspend fun evaluate(c: Context, text: String, sender: String = ""): Outcome {
+        val p = ParcelParser.parse(text, sender)
+        if (!p.relevant) return Outcome("ignored", p, null)
+        val link = p.links.firstOrNull()?.let { LinkGuard.check(it, text, trusted(c), safeBrowsingKey(c)) }
+        val sure = p.confident && (link == null || link.verdict == LinkGuard.Verdict.SAFE)
+        return Outcome(if (sure) "added" else "review", p, link)
+    }
+
+    /** Entry point for SMS, notifications and shared text. */
+    suspend fun process(c: Context, text: String, sender: String, source: String, at: Long = System.currentTimeMillis()): String = lock.withLock {
+        if (text.isBlank() || text.length > 4000) return "ignored"
+        val h = hash("$source|$sender|${text.trim()}")
+        val seen = prefs(c).getStringSet("seen", emptySet()) ?: emptySet()
+        if (h in seen) return "duplicate"
+        prefs(c).edit().putStringSet("seen", (seen + h).toList().takeLast(600).toSet()).apply()
+        val out = evaluate(c, text, sender)
+        when (out.kind) {
+            "ignored" -> return "ignored"   // not about a parcel: dropped, nothing stored
+            "added" -> {
+                val fam = container(c).settings.current().activeFamilyId
+                if (fam.isBlank()) return "ignored"
+                val ok = add(c, fam, out.parsed.details.copy(link = out.link?.finalUrl ?: ""), source, out.link?.verdict?.name ?: LinkGuard.Verdict.NONE.name, announce = true, at = at)
+                return if (ok) "added" else "duplicate"
+            }
+            else -> {
+                val item = ReviewItem(UUID.randomUUID().toString(), at, source, sender.take(60), text.take(700), out.parsed.details,
+                    out.link?.verdict?.name ?: LinkGuard.Verdict.NONE.name, out.link?.reasons.orEmpty(), out.link?.host.orEmpty(),
+                    out.link?.bySafeBrowsing == true, container(c).settings.current().activeFamilyId)
+                saveReview(c, loadReview(c) + item)
+                notifyReview(c, item)
+                return "review"
+            }
+        }
+    }
+
+    /** Adds (or merges into) the family's parcel list; the details are encrypted with the family key. */
+    suspend fun add(c: Context, familyId: String, d: ParcelDetails, source: String, verdict: String, announce: Boolean, at: Long = System.currentTimeMillis()): Boolean {
+        val k = container(c)
+        val me = k.settings.current().userId
+        val key = ParcelParser.dedupKey(familyId, d)
+        val existing = if (key.isNotBlank()) k.db.parcels().byDedup(familyId, key) else null
+        if (existing != null) {
+            // the same parcel from another channel: fill in what was missing
+            val old = details(c, existing) ?: ParcelDetails()
+            val merged = old.copy(
+                store = old.store.ifBlank { d.store }, place = old.place.ifBlank { d.place }, address = old.address.ifBlank { d.address },
+                code = old.code.ifBlank { d.code }, recipient = old.recipient.ifBlank { d.recipient }, tracking = old.tracking.ifBlank { d.tracking },
+                deadline = old.deadline.ifBlank { d.deadline }, link = old.link.ifBlank { if (verdict == "SAFE") d.link else "" },
+            )
+            if (merged == old) return false
+            save(c, existing, merged)
+            return false
+        }
+        val geo = if (d.lat == null && (d.address.isNotBlank() || d.place.isNotBlank())) geocode(c, d) else null
+        val full = if (geo != null) d.copy(lat = geo.first, lng = geo.second) else d
+        val payload = k.chat.encryptForFamily(familyId, json.encodeToString(full))
+            ?: run { k.chat.ensureFamilyChat(familyId, me, listOf(me), c.getString(R.string.chat_family)); k.chat.encryptForFamily(familyId, json.encodeToString(full)) }
+            ?: return false
+        val e = ParcelEntity(
+            id = UUID.randomUUID().toString(), familyId = familyId, carrier = d.carrier, storeName = d.store, payload = payload, dedupKey = key,
+            source = source, linkVerdict = verdict, arrivedAt = at, createdBy = me, updatedAt = System.currentTimeMillis(), dirty = true,
+        )
+        k.db.parcels().upsert(e)
+        SyncScheduler.requestSoon(c)
+        if (announce) notifyParcel(c, c.getString(R.string.pc_n_new_title), describe(c, full))
+        ParcelNearby.refresh(c)
+        return true
+    }
+
+    suspend fun save(c: Context, e: ParcelEntity, d: ParcelDetails) {
+        val k = container(c)
+        val payload = k.chat.encryptForFamily(e.familyId, json.encodeToString(d)) ?: return
+        k.db.parcels().upsert(e.copy(payload = payload, storeName = d.store, carrier = d.carrier.ifBlank { e.carrier },
+            dedupKey = ParcelParser.dedupKey(e.familyId, d).ifBlank { e.dedupKey }, updatedAt = System.currentTimeMillis(), dirty = true))
+        SyncScheduler.requestSoon(c)
+    }
+
+    suspend fun details(c: Context, e: ParcelEntity): ParcelDetails? =
+        container(c).chat.decryptNote(e.payload)?.let { runCatching { json.decodeFromString<ParcelDetails>(it) }.getOrNull() }
+
+    fun describe(c: Context, d: ParcelDetails): String = listOf(
+        d.store, d.place.ifBlank { d.address }, d.code.takeIf { it.isNotBlank() }?.let { c.getString(R.string.pc_code_short, it) },
+    ).filter { !it.isNullOrBlank() }.joinToString(" · ").ifBlank { c.getString(R.string.pc_title) }
+
+    private fun geocode(c: Context, d: ParcelDetails): Pair<Double, Double>? = runCatching {
+        if (!android.location.Geocoder.isPresent()) return null
+        val q = listOf(d.place, d.address).filter { it.isNotBlank() }.joinToString(", ")
+        @Suppress("DEPRECATION")
+        android.location.Geocoder(c, java.util.Locale("he", "IL")).getFromLocationName("$q, ישראל", 1)?.firstOrNull()?.let { it.latitude to it.longitude }
+    }.getOrNull()
+
+    private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+    // ---- notifications ----
+    private fun canNotify(c: Context) = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun channel(c: Context) {
+        c.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.pc_title), NotificationManager.IMPORTANCE_HIGH))
+    }
+
+    private fun openParcels(c: Context, req: Int): PendingIntent = PendingIntent.getActivity(
+        c, req, Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "parcels").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    fun notifyParcel(c: Context, title: String, text: String, id: Int = (System.currentTimeMillis() % 100_000).toInt()) {
+        if (!canNotify(c)) return
+        channel(c)
+        val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(openParcels(c, 7100)).setAutoCancel(true).build()
+        runCatching { NotificationManagerCompat.from(c).notify(7000 + id % 900, n) }
+    }
+
+    private fun notifyReview(c: Context, item: ReviewItem) {
+        val danger = item.verdict == LinkGuard.Verdict.DANGER.name
+        notifyParcel(c,
+            c.getString(if (danger) R.string.pc_n_danger_title else R.string.pc_n_review_title),
+            c.getString(if (danger) R.string.pc_n_danger_body else R.string.pc_n_review_body, describe(c, item.details)))
+    }
+}

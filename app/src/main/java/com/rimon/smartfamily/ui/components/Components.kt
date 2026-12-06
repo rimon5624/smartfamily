@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Inventory
 import androidx.compose.material.icons.outlined.Kitchen
 import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material.icons.outlined.Luggage
@@ -76,6 +77,7 @@ fun AppModule.icon(): ImageVector = when (this) {
     AppModule.KIDS -> Icons.Outlined.ChildCare
     AppModule.FAMILY -> Icons.Outlined.Diversity3
     AppModule.SHABBAT -> Icons.Outlined.WbTwilight
+    AppModule.PARCELS -> Icons.Outlined.Inventory
 }
 
 fun AppModule.tint(): Color = ModuleTints.forIndex(ordinal)

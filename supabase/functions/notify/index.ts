@@ -70,6 +70,15 @@ Deno.serve(async (req) => {
   if (!sa) return Response.json({ sent: 0, reason: "FCM_SERVICE_ACCOUNT missing" });
 
   const body = await req.json();
+  // 2.3 parcels: wake every active family member's phone except the one who acted; details stay encrypted
+  if (body.kind === "parcel") {
+    const { data: members } = await db.from("family_members").select("user_id")
+      .eq("family_id", body.family_id).eq("status", "ACTIVE").is("deleted_at", null);
+    const ids = (members ?? []).map((m: { user_id: string }) => m.user_id).filter((u: string) => u && u !== body.actor);
+    if (ids.length === 0) return Response.json({ sent: 0 });
+    const { data: tokens } = await db.from("push_tokens").select("id,token").in("user_id", ids).is("deleted_at", null);
+    return Response.json(await sendTo(sa, tokens ?? [], { type: "parcel", parcel_id: String(body.parcel_id), event: String(body.event) }));
+  }
   const chatId: string = body.chat_id, sender: string = body.sender_id;
   const { data: chat } = await db.from("chats").select("members,family_id").eq("id", chatId).maybeSingle();
   if (!chat) return Response.json({ sent: 0, reason: "no chat" });

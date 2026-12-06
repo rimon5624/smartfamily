@@ -196,6 +196,7 @@ private fun MainNav(vm: AppViewModel) {
     val shareVm: com.rimon.smartfamily.ui.screens.ShareViewModel = viewModel()
     val assistantVm: com.rimon.smartfamily.ui.screens.AssistantViewModel = viewModel()
     val recordsVm: com.rimon.smartfamily.ui.RecordsViewModel = viewModel()
+    val parcelsVm: com.rimon.smartfamily.ui.ParcelsViewModel = viewModel()
     var quickAdd by remember { mutableStateOf(false) }
     val nav = rememberNavController()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -365,7 +366,9 @@ private fun MainNav(vm: AppViewModel) {
     ) { inner ->
         val barPadding = PaddingValues(bottom = inner.calculateBottomPadding())
         androidx.compose.runtime.CompositionLocalProvider(com.rimon.smartfamily.ui.components.LocalChatEntry provides chatEntry) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().imePadding()) {
+        // 2.3: a screen without the bottom bar ends above the phone's own navigation buttons (3-button phones), so the
+        // last line of every screen can be scrolled into view; with the bar, the bar already takes that space.
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (!showBar || imeVisible) Modifier.navigationBarsPadding() else Modifier).imePadding()) {
         // 2.2: the app opens on the first tab of the bar (by default "Home") once the family is known
         var openedFirstTab by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(famId, barItems.firstOrNull()) {
@@ -385,6 +388,10 @@ private fun MainNav(vm: AppViewModel) {
                     onOpenCloud = { nav.navigate("cloud") },
                     extras = buildList {
                         val city = settings?.zmanimCity ?: "jerusalem"
+                        // 2.3: parcels waiting for pick-up, first on Today when there are any
+                        if (famId.isNotEmpty() && AppModule.PARCELS in on) add {
+                            com.rimon.smartfamily.ui.screens.ParcelsTodayCard(parcelsVm, viewer.familyId) { open("parcels") }
+                        }
                         if (famId.isNotEmpty()) add {
                             com.rimon.smartfamily.ui.screens.NowPanel(viewer, city, lifeVm, kitchenVm, shopVm,
                                 onQuickAdd = { quickAdd = true }, onSearch = { nav.navigate("search") }, onOpen = { open(it) })
@@ -421,6 +428,7 @@ private fun MainNav(vm: AppViewModel) {
                             AppModule.KIDS -> nav.navigate("kids")
                             AppModule.FAMILY -> nav.navigate("family")
                             AppModule.SHABBAT -> nav.navigate("shabbat")
+                            AppModule.PARCELS -> open("parcels")
                             else -> Unit
                         }
                     },
@@ -463,6 +471,7 @@ private fun MainNav(vm: AppViewModel) {
                             onMoney = { t -> select("money", when (t) { 1 -> "pocket"; 2 -> "goals"; 3 -> "shared"; else -> "bills" }) })
                         "bills", "pocket", "goals", "shared" -> com.rimon.smartfamily.ui.screens.MoneyScreen(recordsVm, viewer, sec.tab ?: 0, onBack = toToday)
                         "appliances" -> AppliancesScreen(applianceVm, viewer, onBack = toToday, onOpen = { nav.navigate("appliance/$it") })
+                        "parcels" -> com.rimon.smartfamily.ui.screens.ParcelsScreen(parcelsVm, viewer, onBack = toToday, onSetup = { nav.navigate("parcels_setup") })
                         "documents", "knowledge" -> com.rimon.smartfamily.ui.screens.HomeBookScreen(extrasVm, viewer, sec.tab ?: 0, onBack = toToday,
                             onExtras = { t -> select("home", when (t) { 1 -> "meters"; 2 -> "kits"; 3 -> "secrets"; else -> "repairs" }) })
                         "repairs", "meters", "kits", "secrets" -> com.rimon.smartfamily.ui.screens.HomeExtrasScreen(recordsVm, extrasVm, viewer, isHebrew(), sec.tab ?: 0, onBack = toToday)
@@ -513,6 +522,7 @@ private fun MainNav(vm: AppViewModel) {
             }
             composable("cloud") { CloudScreen(vm, onBack = { nav.popBackStack() }) }
             composable("backup") { BackupScreen(vm, onBack = { nav.popBackStack() }) }
+            composable("parcels_setup") { com.rimon.smartfamily.ui.screens.ParcelSetupScreen(parcelsVm, onBack = { nav.popBackStack() }) }
             composable("transcription") { com.rimon.smartfamily.ui.screens.TranscriptionScreen(isHebrew(), onBack = { nav.popBackStack() }) }
             composable("notify_check") { com.rimon.smartfamily.ui.screens.NotificationCheckScreen(vm, onBack = { nav.popBackStack() }) }
             composable("ai") {

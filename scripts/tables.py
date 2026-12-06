@@ -381,6 +381,21 @@ TABLES = [
         ("death", "String", '""'),
         ("note", "String", '""'),
     ], indices=[]),
+    # ---------- 2.3: parcels waiting for pick-up (found in SMS / WhatsApp / e-mail, checked for phishing) ----------
+    dict(name="parcels", entity="ParcelEntity", version=11, policy="members", fields=[
+        ("status", "String", '"WAITING"'),       # WAITING, CLAIMED (someone is on the way), COLLECTED
+        ("carrier", "String", '""'),             # israel_post, ups, dhl, fedex, amazon, aliexpress, other
+        ("storeName", "String", '""'),           # the shop the parcel is from, when known
+        ("payload", "String", '""'),             # enc1:… family-encrypted JSON: place, address, code, recipient, tracking, link, lat/lng
+        ("dedupKey", "String", '""'),            # hash of tracking number / code, to merge the same parcel from SMS + e-mail
+        ("source", "String", '"MANUAL"'),        # SMS, WHATSAPP, EMAIL, SHARE, MANUAL
+        ("linkVerdict", "String", '"NONE"'),     # NONE (no link), SAFE, UNKNOWN, DANGER
+        ("arrivedAt", "Long", "0L"),
+        ("claimedBy", "String", '""'),
+        ("collectedBy", "String", '""'),
+        ("collectedAt", "Long?", "null"),
+        ("createdBy", "String", None),
+    ], indices=["dedupKey"]),
 ]
 
 # What another family can be given access to (0.9). table -> (module key or SQL expression, item column or None).

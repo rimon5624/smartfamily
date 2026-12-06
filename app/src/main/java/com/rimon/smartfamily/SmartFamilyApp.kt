@@ -45,7 +45,7 @@ class AppContainer(context: Context) {
     val shares = com.rimon.smartfamily.data.repo.ShareRepository(db, api) { SyncScheduler.requestSoon(appContext) }
     val chatCrypto = ChatCrypto(crypto)
     val chat = ChatRepository(db, chatCrypto, api) { SyncScheduler.requestSoon(appContext) }
-    init { sync.afterPull = { me -> chat.maintain(me); runCatching { com.rimon.smartfamily.sync.Push.register(appContext) }; runCatching { gemini.warm() } } }
+    init { sync.afterPull = { me -> chat.maintain(me); runCatching { com.rimon.smartfamily.sync.Push.register(appContext) }; runCatching { gemini.warm() }; runCatching { com.rimon.smartfamily.parcels.ParcelNearby.refresh(appContext) } } }
     val realtime = com.rimon.smartfamily.sync.Realtime(api)
     val gemini = GeminiClient(crypto, { settings.current().let { it.geminiModel to it.privacyMode } }, familyKey = {
         runCatching { db.homeEntrys().byKind(settings.current().activeFamilyId, "AI_KEY")?.body?.let { chat.decryptNote(it) } }.getOrNull()?.trim()?.ifBlank { null }
@@ -78,7 +78,7 @@ class SmartFamilyApp : Application() {
         })
         scope.launch {
             container.realtime.changes.debounce(250).collect {
-                container.sync.syncTables(setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads"))
+                container.sync.syncTables(setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads", "parcels"))
                 runCatching { com.rimon.smartfamily.smart.ChatNotifier.afterSync(this@SmartFamilyApp, container) }
             }
         }

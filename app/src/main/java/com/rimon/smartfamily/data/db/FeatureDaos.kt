@@ -316,3 +316,18 @@ interface ScheduledMessageDao {
     @Upsert suspend fun upsert(m: ScheduledMessageEntity)
     @Query("DELETE FROM scheduled_messages WHERE id = :id") suspend fun delete(id: String)
 }
+
+@Dao
+interface ParcelDao : ParcelDaoBase {
+    @Query("SELECT * FROM parcels WHERE familyId = :familyId AND deletedAt IS NULL ORDER BY CASE status WHEN 'COLLECTED' THEN 1 ELSE 0 END, arrivedAt DESC")
+    fun observeSorted(familyId: String): Flow<List<ParcelEntity>>
+
+    @Query("SELECT * FROM parcels WHERE familyId = :familyId AND dedupKey = :key AND dedupKey != '' AND deletedAt IS NULL LIMIT 1")
+    suspend fun byDedup(familyId: String, key: String): ParcelEntity?
+
+    @Query("SELECT * FROM parcels WHERE deletedAt IS NULL AND status != 'COLLECTED'")
+    suspend fun waiting(): List<ParcelEntity>
+
+    @Query("SELECT COUNT(*) FROM parcels WHERE familyId = :familyId AND deletedAt IS NULL AND status != 'COLLECTED'")
+    fun waitingCount(familyId: String): Flow<Int>
+}

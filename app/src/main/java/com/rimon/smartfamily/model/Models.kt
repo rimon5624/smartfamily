@@ -27,10 +27,11 @@ enum class AppModule(
     POLLS("polls", R.string.mod_polls, R.string.mod_polls_sub, 6, false),
     KIDS("kids", R.string.mod_kids, R.string.mod_kids_sub, 7, false),
     FAMILY("family", R.string.mod_family, R.string.mod_family_sub, 7, false),
-    SHABBAT("shabbat", R.string.mod_shabbat, R.string.mod_shabbat_sub, 7, true);
+    SHABBAT("shabbat", R.string.mod_shabbat, R.string.mod_shabbat_sub, 7, true),
+    PARCELS("parcels", R.string.mod_parcels, R.string.mod_parcels_sub, 8, true);
 
     /** Modules that already have screens in this version. */
-    val available: Boolean get() = this in setOf(SHOPPING, INVENTORY, CHORES, CALENDAR, RECIPES, PACKED_MEALS, APPLIANCES, CHAT, TRAVEL, BUDGET, HOME_BOOK, KNOWLEDGE, POLLS, PRICES, KIDS, FAMILY, SHABBAT)
+    val available: Boolean get() = this in setOf(SHOPPING, INVENTORY, CHORES, CALENDAR, RECIPES, PACKED_MEALS, APPLIANCES, CHAT, TRAVEL, BUDGET, HOME_BOOK, KNOWLEDGE, POLLS, PRICES, KIDS, FAMILY, SHABBAT, PARCELS)
 
     companion object {
         fun fromKey(key: String): AppModule? = entries.firstOrNull { it.key == key }
@@ -62,7 +63,7 @@ enum class MemberStatus { ACTIVE, PENDING }
 
 /** The current version of the backup file format and database schema. */
 object SchemaInfo {
-    const val DB_VERSION = 10
+    const val DB_VERSION = 11
     const val BACKUP_FORMAT = "smartfamily-backup"
     const val BACKUP_FORMAT_VERSION = 1
 }

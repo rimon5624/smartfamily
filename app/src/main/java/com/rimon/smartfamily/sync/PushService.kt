@@ -24,6 +24,7 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         if (message.data["type"] == "test") { Push.onTestArrived(applicationContext); return }
+        if (message.data["type"] == "parcel") { com.rimon.smartfamily.parcels.ParcelPush.onPush(applicationContext, message.data); return }
         if (message.data["type"] != "chat") return
         val app = applicationContext as SmartFamilyApp
         runBlocking {

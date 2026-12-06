@@ -32,7 +32,7 @@ class Realtime(private val api: SupabaseApi) {
     /** Emits the table name of every change the server reports. */
     val changes: SharedFlow<String> = _changes
 
-    private val tables = listOf("chat_messages", "chat_reactions", "chat_reads", "chats", "chat_keys")
+    private val tables = listOf("chat_messages", "chat_reactions", "chat_reads", "chats", "chat_keys", "parcels")
 
     /** Starts (or keeps) the socket; reconnects with back-off until [stop]. */
     fun start() {

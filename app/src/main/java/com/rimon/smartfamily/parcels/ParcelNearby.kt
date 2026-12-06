@@ -1,0 +1,77 @@
+package com.rimon.smartfamily.parcels
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofencingEvent
+import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationServices
+import com.rimon.smartfamily.R
+import com.rimon.smartfamily.SmartFamilyApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * 2.3 "you are near": when a family member passes a pick-up point where a parcel is waiting, their phone says so.
+ * Uses the phone's own geofencing (free, battery-friendly); only parcels whose place could be found on the map.
+ */
+object ParcelNearby {
+    private const val RADIUS = 350f
+
+    fun hasPermissions(c: Context): Boolean {
+        val fine = ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val bg = Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return fine && bg
+    }
+
+    private fun pending(c: Context) = PendingIntent.getBroadcast(c, 7300, Intent(c, ParcelGeofenceReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+
+    /** Re-registers the areas of all waiting parcels (after a sync, an addition or a change). */
+    @SuppressLint("MissingPermission")
+    suspend fun refresh(c: Context) {
+        val client = runCatching { LocationServices.getGeofencingClient(c) }.getOrNull() ?: return
+        runCatching { client.removeGeofences(pending(c)) }
+        if (!ParcelInbox.nearbyOn(c) || !hasPermissions(c)) return
+        val k = (c.applicationContext as SmartFamilyApp).container
+        val fences = k.db.parcels().waiting().mapNotNull { p ->
+            val d = ParcelInbox.details(c, p) ?: return@mapNotNull null
+            if (d.lat == null || d.lng == null) return@mapNotNull null
+            Geofence.Builder().setRequestId(p.id).setCircularRegion(d.lat, d.lng, RADIUS)
+                .setExpirationDuration(21L * 86_400_000L).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build()
+        }.take(90)
+        if (fences.isEmpty()) return
+        val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(fences).build()
+        runCatching { client.addGeofences(req, pending(c)) }
+    }
+}
+
+class ParcelGeofenceReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ev = GeofencingEvent.fromIntent(intent) ?: return
+        if (ev.hasError() || ev.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
+        val ids = ev.triggeringGeofences?.map { it.requestId }.orEmpty()
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val k = (context.applicationContext as SmartFamilyApp).container
+                val here = ids.mapNotNull { k.db.parcels().get(it) }.filter { it.deletedAt == null && it.status != "COLLECTED" }
+                if (here.isEmpty()) return@launch
+                val d = here.mapNotNull { ParcelInbox.details(context, it) }
+                val place = d.firstOrNull()?.let { it.place.ifBlank { it.address } }.orEmpty()
+                val codes = d.mapNotNull { it.code.takeIf { c -> c.isNotBlank() } }.joinToString(", ")
+                ParcelInbox.notifyParcel(context, context.getString(R.string.pc_n_near_title, here.size),
+                    listOf(place, if (codes.isNotBlank()) context.getString(R.string.pc_code_short, codes) else "").filter { it.isNotBlank() }.joinToString(" · "))
+            } finally { pending.finish() }
+        }
+    }
+}

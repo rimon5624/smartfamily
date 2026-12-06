@@ -148,6 +148,7 @@ dependencies {
 
     // Barcode scanning through Google Play services (no camera permission needed)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.android.gms:play-services-location:21.3.0") // 2.3 parcels "you are near" (free geofencing)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
 
     // Hebrew calendar, holidays and zmanim (LGPL 2.1), computed on the phone

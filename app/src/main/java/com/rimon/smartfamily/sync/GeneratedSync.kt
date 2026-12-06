@@ -40,6 +40,7 @@ import com.rimon.smartfamily.data.db.KitItemEntity
 import com.rimon.smartfamily.data.db.RoutineStepEntity
 import com.rimon.smartfamily.data.db.RoutineCheckEntity
 import com.rimon.smartfamily.data.db.TreePersonEntity
+import com.rimon.smartfamily.data.db.ParcelEntity
 import kotlinx.serialization.Serializable
 
 internal fun generatedTableSyncs(db: AppDatabase): List<TableSync<*>> = listOf(
@@ -233,6 +234,11 @@ internal fun generatedTableSyncs(db: AppDatabase): List<TableSync<*>> = listOf(
             { db.treePersons().dirty() }, { it.id }, { db.treePersons().markClean(it) },
             { rows -> db.treePersons().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
         ),
+        TableSync(
+            "parcels", "id", ParcelEntity.serializer(),
+            { db.parcels().dirty() }, { it.id }, { db.parcels().markClean(it) },
+            { rows -> db.parcels().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
+        ),
 )
 
 /** Backup content of the generated tables (BAK-2); missing lists in older backups default to empty. */
@@ -276,6 +282,7 @@ data class GeneratedBackup(
     val routineSteps: List<RoutineStepEntity> = emptyList(),
     val routineChecks: List<RoutineCheckEntity> = emptyList(),
     val treePersons: List<TreePersonEntity> = emptyList(),
+    val parcels: List<ParcelEntity> = emptyList(),
 )
 
 suspend fun exportGenerated(db: AppDatabase) = GeneratedBackup(
@@ -317,6 +324,7 @@ suspend fun exportGenerated(db: AppDatabase) = GeneratedBackup(
         routineSteps = db.routineSteps().all(),
         routineChecks = db.routineChecks().all(),
         treePersons = db.treePersons().all(),
+        parcels = db.parcels().all(),
 )
 
 suspend fun clearGenerated(db: AppDatabase) {
@@ -358,6 +366,7 @@ suspend fun clearGenerated(db: AppDatabase) {
     db.routineSteps().clear()
     db.routineChecks().clear()
     db.treePersons().clear()
+    db.parcels().clear()
 }
 
 suspend fun restoreGenerated(db: AppDatabase, p: GeneratedBackup) {
@@ -399,4 +408,5 @@ suspend fun restoreGenerated(db: AppDatabase, p: GeneratedBackup) {
     db.routineSteps().upsertAll(p.routineSteps.map { it.copy(dirty = true) })
     db.routineChecks().upsertAll(p.routineChecks.map { it.copy(dirty = true) })
     db.treePersons().upsertAll(p.treePersons.map { it.copy(dirty = true) })
+    db.parcels().upsertAll(p.parcels.map { it.copy(dirty = true) })
 }
