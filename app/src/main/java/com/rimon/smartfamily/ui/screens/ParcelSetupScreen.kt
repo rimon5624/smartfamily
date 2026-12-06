@@ -188,7 +188,9 @@ fun ParcelSetupScreen(vm: ParcelsViewModel, onBack: () -> Unit) {
                 if (nearby && !nearOk) Text(stringResource(R.string.pc_s4_always), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
 
-            GuideStep(5, stringResource(R.string.pc_s5), stringResource(R.string.pc_s5_body), done = false) {}
+            GuideStep(5, stringResource(R.string.pc_s_rem), stringResource(R.string.pc_s_rem_body), done = false) { ParcelReminderSettings() }
+
+            GuideStep(6, stringResource(R.string.pc_s5), stringResource(R.string.pc_s5_body), done = false) {}
             Spacer(Modifier.height(24.dp))
         }
     }

@@ -35,11 +35,16 @@ object LinkGuard {
         "ups" to listOf("ups.com"), "dhl" to listOf("dhl.com"), "fedex" to listOf("fedex.com"),
         "amazon" to listOf("amazon.com"), "aliexpress" to listOf("aliexpress.com", "cainiao.com"),
         "ebay" to listOf("ebay.com"), "temu" to listOf("temu.com"), "shein" to listOf("shein.com"), "track" to listOf("17track.net"),
+        // 2.4 Israeli carriers — only domains confirmed by the carrier itself: chitadelivery.co.il links the other three Cheetah domains;
+        // hfd.co.il is HFD's app-store contact domain; ydm.co.il and exelot.com are the companies' own sites. Not confirmed (so "ask"): cheetahint.com.
+        "cheetah" to listOf("chitadelivery.co.il", "chitadelivery-cx.com", "chita-il.com", "cheetah-group.net"),
+        "hfd" to listOf("hfd.co.il"), "ydm" to listOf("ydm.co.il"), "exelot" to listOf("exelot.com"),
     )
     /** Home pages to open instead of a message's link ("open the official site"). */
     val homePages = mapOf(
         "israel_post" to "https://israelpost.co.il", "ups" to "https://www.ups.com", "dhl" to "https://www.dhl.com",
         "fedex" to "https://www.fedex.com", "amazon" to "https://www.amazon.com/gp/css/order-history", "aliexpress" to "https://www.aliexpress.com",
+        "cheetah" to "https://www.chitadelivery.co.il", "hfd" to "https://www.hfd.co.il", "ydm" to "https://www.ydm.co.il", "exelot" to "https://www.exelot.com",
     )
     private val brandWords = listOf("israelpost", "israel-post", "ilpost", "postil", "doar", "dhl", "ups", "fedex", "amazon", "aliexpress", "cainiao", "post")
     private val shorteners = setOf("bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "cutt.ly", "rb.gy", "shorturl.at", "s.id", "tiny.cc", "t.ly", "rebrand.ly", "bl.ink")

@@ -90,12 +90,59 @@ object ParcelInbox {
         dismiss(c, item.id)
     }
 
+    /**
+     * 2.4: once after the update, read again what is already here with the new parser —
+     *  - "To check" items get their details worked out again from the stored message;
+     *  - parcels on the list are filled in (place, address, number, original message …) from the matching SMS of the last
+     *    30 days, when SMS reading is allowed. Nothing new is added and dismissed messages do not come back.
+     */
+    suspend fun reparseOnce(c: Context) = lock.withLock {
+        val p = prefs(c)
+        if (p.getInt("parsed_v", 0) >= PARSER_VERSION) return@withLock
+        val items = loadReview(c)
+        if (items.isNotEmpty()) saveReview(c, items.map { it.copy(details = reparsed(it.text, it.sender, it.at, it.details)) })
+        if (ParcelSmsScan.canRead(c)) runCatching {
+            val k = container(c)
+            val since = System.currentTimeMillis() - 30 * 86_400_000L
+            ParcelSmsScan.inbox(c, since).forEach { (from, body, at) ->
+                val parsed = ParcelParser.parse(body, from, at)
+                if (!parsed.relevant) return@forEach
+                k.db.parcels().waiting().forEach { e ->
+                    val key = ParcelParser.dedupKey(e.familyId, parsed.details)
+                    if (key.isNotBlank() && key == e.dedupKey) {
+                        val old = details(c, e) ?: return@forEach
+                        val merged = old.copy(
+                            store = old.store.ifBlank { parsed.details.store }, carrier = old.carrier.ifBlank { parsed.details.carrier },
+                            place = old.place.ifBlank { parsed.details.place }, address = old.address.ifBlank { parsed.details.address },
+                            recipient = old.recipient.ifBlank { parsed.details.recipient }, deadline = old.deadline.ifBlank { parsed.details.deadline },
+                            deadlineAt = old.deadlineAt ?: parsed.details.deadlineAt, original = old.original.ifBlank { parsed.details.original },
+                        )
+                        if (merged != old) save(c, e, merged)
+                    }
+                }
+            }
+        }
+        p.edit().putInt("parsed_v", PARSER_VERSION).apply()
+    }
+    private const val PARSER_VERSION = 24
+
+    /** New parse of a stored message, keeping what the user or the old parse already had when the new one has nothing. */
+    fun reparsed(text: String, sender: String, at: Long, old: ParcelDetails): ParcelDetails {
+        val n = ParcelParser.parse(text, sender, at).details
+        return n.copy(
+            store = n.store.ifBlank { old.store }, carrier = n.carrier.ifBlank { old.carrier }, place = n.place.ifBlank { old.place },
+            address = n.address.ifBlank { old.address }, code = n.code.ifBlank { old.code }, recipient = n.recipient.ifBlank { old.recipient },
+            tracking = n.tracking.ifBlank { old.tracking }, deadline = n.deadline.ifBlank { old.deadline }, link = n.link.ifBlank { old.link },
+            original = n.original.ifBlank { text },
+        )
+    }
+
     // ---- the pipeline ----
     data class Outcome(val kind: String, val parsed: Parsed, val link: LinkGuard.Result?)   // kind: ignored | added | review | duplicate
 
     /** Checks a text without storing anything (used by "paste a message" and the tests in the wizard). */
-    suspend fun evaluate(c: Context, text: String, sender: String = ""): Outcome {
-        val p = ParcelParser.parse(text, sender)
+    suspend fun evaluate(c: Context, text: String, sender: String = "", at: Long = System.currentTimeMillis()): Outcome {
+        val p = ParcelParser.parse(text, sender, at)
         if (!p.relevant) return Outcome("ignored", p, null)
         val link = p.links.firstOrNull()?.let { LinkGuard.check(it, text, trusted(c), safeBrowsingKey(c)) }
         val sure = p.confident && (link == null || link.verdict == LinkGuard.Verdict.SAFE)
@@ -109,7 +156,7 @@ object ParcelInbox {
         val seen = prefs(c).getStringSet("seen", emptySet()) ?: emptySet()
         if (h in seen) return "duplicate"
         prefs(c).edit().putStringSet("seen", (seen + h).toList().takeLast(600).toSet()).apply()
-        val out = evaluate(c, text, sender)
+        val out = evaluate(c, text, sender, at)
         when (out.kind) {
             "ignored" -> return "ignored"   // not about a parcel: dropped, nothing stored
             "added" -> {
@@ -139,9 +186,10 @@ object ParcelInbox {
             // the same parcel from another channel: fill in what was missing
             val old = details(c, existing) ?: ParcelDetails()
             val merged = old.copy(
-                store = old.store.ifBlank { d.store }, place = old.place.ifBlank { d.place }, address = old.address.ifBlank { d.address },
+                store = old.store.ifBlank { d.store }, carrier = old.carrier.ifBlank { d.carrier }, place = old.place.ifBlank { d.place }, address = old.address.ifBlank { d.address },
                 code = old.code.ifBlank { d.code }, recipient = old.recipient.ifBlank { d.recipient }, tracking = old.tracking.ifBlank { d.tracking },
                 deadline = old.deadline.ifBlank { d.deadline }, link = old.link.ifBlank { if (verdict == "SAFE") d.link else "" },
+                deadlineAt = old.deadlineAt ?: d.deadlineAt, original = old.original.ifBlank { d.original },
             )
             if (merged == old) return false
             save(c, existing, merged)
@@ -160,6 +208,7 @@ object ParcelInbox {
         SyncScheduler.requestSoon(c)
         if (announce) notifyParcel(c, c.getString(R.string.pc_n_new_title), describe(c, full))
         ParcelNearby.refresh(c)
+        if (full.deadlineAt != null) ParcelReminders.schedule(c)
         return true
     }
 

@@ -35,6 +35,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val s = c.settings.current()
         runCatching { com.rimon.smartfamily.widget.Widgets.refresh(applicationContext) }
         runCatching { IcsSubscriptions.refreshDue(c) } // 2.2 subscribed calendars
+        runCatching { com.rimon.smartfamily.parcels.ParcelReminders.check(applicationContext) } // 2.4 parcel reminders (own settings)
         if (!s.choreReminders) return Result.success()
         val city = Cities.byKey(s.zmanimCity)
         if (runCatching { Zmanim.isHolyTime(city) }.getOrDefault(false)) return Result.success()

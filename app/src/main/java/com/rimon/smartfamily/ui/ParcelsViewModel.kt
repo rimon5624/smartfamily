@@ -26,7 +26,10 @@ class ParcelsViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
 
     val review = ParcelInbox.review
-    init { ParcelInbox.loadReview(app) }
+    init {
+        ParcelInbox.loadReview(app)
+        viewModelScope.launch { runCatching { ParcelInbox.reparseOnce(ctx) } }   // 2.4: read again with the new parser, once
+    }
 
     fun parcels(familyId: String): Flow<List<ShownParcel>> = c.db.parcels().observeSorted(familyId).map { l -> l.map { ShownParcel(it, ParcelInbox.details(ctx, it)) } }
     fun members(familyId: String) = c.db.members().observeForFamily(familyId)

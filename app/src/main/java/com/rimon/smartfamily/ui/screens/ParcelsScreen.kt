@@ -32,6 +32,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.AlarmOn
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -71,6 +74,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,6 +99,8 @@ import com.rimon.smartfamily.parcels.LinkGuard
 import com.rimon.smartfamily.parcels.ParcelDetails
 import com.rimon.smartfamily.parcels.ParcelInbox
 import com.rimon.smartfamily.parcels.ParcelNotificationListener
+import com.rimon.smartfamily.parcels.ParcelParser
+import com.rimon.smartfamily.parcels.ParcelReminders
 import com.rimon.smartfamily.parcels.ReviewItem
 import com.rimon.smartfamily.ui.ParcelsViewModel
 import com.rimon.smartfamily.ui.ShownParcel
@@ -105,8 +111,18 @@ import com.rimon.smartfamily.ui.components.SfTopAppBar
 @Composable
 private fun carrierName(k: String): String = when (k) {
     "israel_post" -> stringResource(R.string.pc_c_post); "ups" -> "UPS"; "dhl" -> "DHL"; "fedex" -> "FedEx"
-    "amazon" -> "Amazon"; "aliexpress" -> "AliExpress"; else -> stringResource(R.string.pc_c_other)
+    "amazon" -> "Amazon"; "aliexpress" -> "AliExpress"
+    "cheetah" -> stringResource(R.string.pc_c_cheetah); "hfd" -> "HFD"; "boxit" -> stringResource(R.string.pc_c_boxit); "zigzag" -> stringResource(R.string.pc_c_zigzag)
+    "orian" -> stringResource(R.string.pc_c_orian); "ydm" -> "YDM"; "katz" -> stringResource(R.string.pc_c_katz); "sosna" -> stringResource(R.string.pc_c_sosna)
+    "doar_shlichim" -> stringResource(R.string.pc_c_doar_shlichim); "tamnon" -> stringResource(R.string.pc_c_tamnon); "mirage" -> stringResource(R.string.pc_c_mirage)
+    "exelot" -> "Exelot"; "collectplus" -> "CollectPlus"; "yellow" -> "Yellow Box"
+    else -> stringResource(R.string.pc_c_other)
 }
+
+/** Carriers offered when adding a parcel by hand. */
+@Composable
+private fun carrierChoices(): List<Pair<String, String>> = listOf("israel_post", "cheetah", "hfd", "boxit", "zigzag", "orian", "ydm", "katz", "sosna",
+    "doar_shlichim", "tamnon", "mirage", "exelot", "collectplus", "yellow", "ups", "dhl", "fedex", "amazon", "aliexpress", "").map { it to carrierName(it) }
 
 private fun copy(c: Context, label: String, v: String) {
     (c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, v))
@@ -129,6 +145,10 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
+    var remSettings by remember { mutableStateOf(false) }
+    var reminding by remember { mutableStateOf<ShownParcel?>(null) }
+    var remTick by remember { mutableIntStateOf(0) }
+    var original by remember { mutableStateOf<Triple<String, String?, String>?>(null) }   // text, sender, family-context text for the gate
     val captureOn = ParcelInbox.smsOn(context) || ParcelNotificationListener.enabled(context)
     fun name(u: String) = members.firstOrNull { it.userId == u }?.displayName?.ifBlank { null } ?: if (u == viewer.userId) context.getString(R.string.pc_me) else "?"
 
@@ -138,6 +158,7 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
                 title = { Text(stringResource(R.string.pc_title)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
+                    IconButton(onClick = { remSettings = true }, modifier = Modifier.testTag("pc_rem_open")) { Icon(Icons.Outlined.Alarm, stringResource(R.string.pc_rem_settings)) }
                     IconButton(onClick = { pasting = true }) { Icon(Icons.Outlined.ContentPaste, stringResource(R.string.pc_paste)) }
                     IconButton(onClick = onSetup, modifier = Modifier.testTag("pc_setup")) { Icon(Icons.Outlined.Settings, stringResource(R.string.pc_setup_title)) }
                     HelpButton(R.string.help_parcels)
@@ -171,14 +192,17 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
             }
             if (myReview.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.pc_review_title, myReview.size), stringResource(R.string.pc_review_sub)) }
-                items(myReview, key = { "r" + it.id }) { r -> ReviewCard(r, onAdd = { vm.approve(r) }, onDismiss = { vm.dismiss(r) }, onLink = { vm.openGate(r.details.link, r.text) }) }
+                items(myReview, key = { "r" + it.id }) { r -> ReviewCard(r, onAdd = { vm.approve(r) }, onDismiss = { vm.dismiss(r) }, onLink = { vm.openGate(r.details.link, r.text) },
+                    onOriginal = { original = Triple(r.text, r.sender, r.text) }) }
             }
             if (list != null && waiting.isEmpty() && myReview.isEmpty()) item { EmptyParcels() }
             if (waiting.isNotEmpty()) item { SectionHeader(stringResource(R.string.pc_waiting, waiting.size), null) }
             items(waiting, key = { it.e.id }) { p ->
                 ParcelCard(p, viewer, ::name,
                     onClaim = { vm.claim(p.e) }, onUnclaim = { vm.unclaim(p.e) }, onCollected = { vm.collected(p.e) },
-                    onEdit = { editing = p }, onDelete = { vm.delete(p.e) }, onLink = { vm.openGate(p.d?.link.orEmpty()) })
+                    onEdit = { editing = p }, onDelete = { vm.delete(p.e) }, onLink = { vm.openGate(p.d?.link.orEmpty(), p.d?.original.orEmpty()) },
+                    remindAt = remTick.let { ParcelReminders.remindAt(context, p.e.id) }, onRemind = { reminding = p },
+                    onOriginal = { p.d?.original?.takeIf { it.isNotBlank() }?.let { original = Triple(it, null, it) } })
             }
             if (done.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -194,6 +218,11 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
         vm.saveManual(viewer.familyId, editing?.e, d); adding = false; editing = null
     }
     if (pasting) PasteDialog(vm, viewer.familyId, onDismiss = { pasting = false; vm.clearPaste() })
+    if (remSettings) ParcelReminderSettingsDialog { remSettings = false }
+    reminding?.let { p ->
+        RemindDialog(ParcelReminders.remindAt(context, p.e.id), onSet = { at -> ParcelReminders.setRemind(context, p.e.id, at); remTick++; reminding = null }, onDismiss = { reminding = null })
+    }
+    original?.let { (text, sender, ctxText) -> OriginalMessageDialog(text, sender, onSafeOpen = { vm.openGate(it, ctxText) }, onDismiss = { original = null }) }
     gate?.let { (url, res) -> LinkGateDialog(url, res, onTrust = { vm.trust(it) }, onClose = { vm.closeGate() }) }
 }
 
@@ -221,6 +250,7 @@ private fun EmptyParcels() {
 private fun ParcelCard(
     p: ShownParcel, viewer: Viewer, name: (String) -> String,
     onClaim: () -> Unit, onUnclaim: () -> Unit, onCollected: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onLink: () -> Unit,
+    remindAt: Long?, onRemind: () -> Unit, onOriginal: () -> Unit,
 ) {
     val context = LocalContext.current
     val d = p.d ?: ParcelDetails()
@@ -275,7 +305,17 @@ private fun ParcelCard(
                 if (d.recipient.isNotBlank()) AssistChip(onClick = {}, label = { Text("👤 " + d.recipient) })
                 if (d.tracking.isNotBlank()) AssistChip(onClick = { copy(context, "tracking", d.tracking) }, label = { Text(d.tracking, fontFamily = FontFamily.Monospace) },
                     trailingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(14.dp)) })
-                if (d.deadline.isNotBlank()) AssistChip(onClick = {}, label = { Text("⏳ " + stringResource(R.string.pc_until, d.deadline)) })
+                if (d.deadline.isNotBlank()) {
+                    val lastDay = d.deadlineAt != null && d.deadlineAt - System.currentTimeMillis() in 0..86_400_000L
+                    val over = d.deadlineAt != null && d.deadlineAt < System.currentTimeMillis()
+                    AssistChip(onClick = {}, label = { Text("⏳ " + stringResource(when { over -> R.string.pc_deadline_passed; lastDay -> R.string.pc_deadline_last; else -> R.string.pc_until }, d.deadline),
+                        color = if (lastDay || over) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified, fontWeight = if (lastDay) FontWeight.SemiBold else null) })
+                }
+                AssistChip(onClick = onRemind, modifier = Modifier.testTag("pc_remind"),
+                    label = { Text(if (remindAt != null) whenText(remindAt) else stringResource(R.string.pc_rem_me)) },
+                    leadingIcon = { Icon(if (remindAt != null) Icons.Outlined.AlarmOn else Icons.Outlined.Alarm, null, Modifier.size(16.dp)) })
+                if (d.original.isNotBlank()) AssistChip(onClick = onOriginal, modifier = Modifier.testTag("pc_original"),
+                    label = { Text(stringResource(R.string.pc_original)) }, leadingIcon = { Icon(Icons.Outlined.Sms, null, Modifier.size(16.dp)) })
                 if (d.link.isNotBlank()) AssistChip(onClick = onLink, label = { Text(stringResource(R.string.pc_link)) },
                     leadingIcon = { Icon(if (p.e.linkVerdict == "SAFE") Icons.Outlined.VerifiedUser else Icons.Outlined.GppMaybe, null, Modifier.size(16.dp)) })
             }
@@ -333,7 +373,7 @@ private fun DoneRow(p: ShownParcel, name: (String) -> String, onReopen: () -> Un
 }
 
 @Composable
-private fun ReviewCard(r: ReviewItem, onAdd: () -> Unit, onDismiss: () -> Unit, onLink: () -> Unit) {
+private fun ReviewCard(r: ReviewItem, onAdd: () -> Unit, onDismiss: () -> Unit, onLink: () -> Unit, onOriginal: () -> Unit) {
     val danger = r.verdict == LinkGuard.Verdict.DANGER.name
     var more by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().testTag("pc_review"), shape = RoundedCornerShape(20.dp),
@@ -346,8 +386,12 @@ private fun ReviewCard(r: ReviewItem, onAdd: () -> Unit, onDismiss: () -> Unit, 
             }
             Text(stringResource(R.string.pc_r_from, sourceName(r.source), r.sender.ifBlank { "—" }), style = MaterialTheme.typography.bodySmall)
             reasonLines(r.reasons, r.bySafeBrowsing).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-            Text(r.text, style = MaterialTheme.typography.bodyMedium, maxLines = if (more) 30 else 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).clickable { more = !more }.padding(10.dp))
+            FoundDetails(r.details)
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).clickable { more = !more }.padding(10.dp)) {
+                Text(stringResource(R.string.pc_original), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(r.text, style = MaterialTheme.typography.bodyMedium, maxLines = if (more) 30 else 3, overflow = TextOverflow.Ellipsis)
+                if (more) TextButton(onClick = onOriginal, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.pc_original_full)) }
+            }
             if (danger) Text(stringResource(R.string.pc_r_danger_tip), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (danger) Button(onClick = onDismiss) { Text(stringResource(R.string.pc_r_delete)) }
@@ -357,6 +401,31 @@ private fun ReviewCard(r: ReviewItem, onAdd: () -> Unit, onDismiss: () -> Unit, 
                 }
                 if (!danger && r.details.link.isNotBlank()) TextButton(onClick = onLink) { Icon(Icons.Outlined.Link, null, Modifier.size(16.dp)); Text(" " + stringResource(R.string.pc_link)) }
                 if (danger) OutlinedButton(onClick = onAdd) { Text(stringResource(R.string.pc_r_add_no_link)) }
+            }
+        }
+    }
+}
+
+/** What was understood from a message — so it is clear what will be added before tapping "Add". */
+@Composable
+private fun FoundDetails(d: ParcelDetails) {
+    val rows = listOfNotNull(
+        (d.store.takeIf { it.isNotBlank() })?.let { "🛍️" to it },
+        d.carrier.takeIf { it.isNotBlank() }?.let { "🚚" to carrierName(it) },
+        (listOf(d.place, d.address).filter { it.isNotBlank() }.joinToString(", ").takeIf { it.isNotBlank() })?.let { "📍" to it },
+        d.tracking.takeIf { it.isNotBlank() }?.let { "#" to it },
+        d.code.takeIf { it.isNotBlank() }?.let { "🔑" to stringResource(R.string.pc_code_short, it) },
+        d.recipient.takeIf { it.isNotBlank() }?.let { "👤" to it },
+        d.deadline.takeIf { it.isNotBlank() }?.let { "⏳" to stringResource(R.string.pc_until, it) },
+    )
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), RoundedCornerShape(12.dp)).padding(12.dp).testTag("pc_found"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.pc_found), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        if (rows.isEmpty()) Text(stringResource(R.string.pc_found_none), style = MaterialTheme.typography.bodySmall)
+        rows.forEach { (icon, v) ->
+            Row(verticalAlignment = Alignment.Top) {
+                Text(icon, modifier = Modifier.width(26.dp), style = MaterialTheme.typography.bodyMedium)
+                Text(v, style = MaterialTheme.typography.bodyMedium, fontFamily = if (icon == "#") FontFamily.Monospace else null)
             }
         }
     }
@@ -435,6 +504,7 @@ private fun carrierGuess(host: String): String = when {
     host.contains("post") || host.contains("doar") -> "israel_post"
     host.contains("dhl") -> "dhl"; host.contains("ups") -> "ups"; host.contains("fedex") -> "fedex"
     host.contains("amazon") -> "amazon"; host.contains("aliexpress") || host.contains("cainiao") -> "aliexpress"
+    host.contains("cheetah") || host.contains("chita") -> "cheetah"; host.contains("hfd") -> "hfd"
     else -> ""
 }
 
@@ -444,15 +514,14 @@ private fun ParcelEditDialog(p: ShownParcel?, onDismiss: () -> Unit, onSave: (Pa
     var d by remember { mutableStateOf(d0) }
     EditDialog(stringResource(if (p == null) R.string.pc_add else R.string.chat_edit), d.store.isNotBlank() || d.place.isNotBlank() || d.code.isNotBlank() || d.tracking.isNotBlank(),
         onDismiss, { onSave(d) }) {
-        ChoiceIn(stringResource(R.string.pc_f_carrier), listOf("israel_post" to stringResource(R.string.pc_c_post), "ups" to "UPS", "dhl" to "DHL", "fedex" to "FedEx",
-            "amazon" to "Amazon", "aliexpress" to "AliExpress", "" to stringResource(R.string.pc_c_other)), d.carrier) { d = d.copy(carrier = it) }
+        ChoiceIn(stringResource(R.string.pc_f_carrier), carrierChoices(), d.carrier) { d = d.copy(carrier = it) }
         TextIn(stringResource(R.string.pc_f_store), d.store) { d = d.copy(store = it) }
         TextIn(stringResource(R.string.pc_f_place), d.place) { d = d.copy(place = it) }
         TextIn(stringResource(R.string.pc_f_address), d.address) { d = d.copy(address = it, lat = null, lng = null) }
         TextIn(stringResource(R.string.pc_code), d.code) { d = d.copy(code = it.trim()) }
         TextIn(stringResource(R.string.pc_f_recipient), d.recipient) { d = d.copy(recipient = it) }
         TextIn(stringResource(R.string.pc_f_tracking), d.tracking) { d = d.copy(tracking = it.trim().uppercase()) }
-        TextIn(stringResource(R.string.pc_f_deadline), d.deadline) { d = d.copy(deadline = it) }
+        TextIn(stringResource(R.string.pc_f_deadline), d.deadline) { d = d.copy(deadline = it, deadlineAt = ParcelParser.deadlineAtOf(it)) }
         TextIn(stringResource(R.string.pc_f_link), d.link) { d = d.copy(link = it.trim()) }
         Text(stringResource(R.string.pc_f_link_note), style = MaterialTheme.typography.labelSmall)
     }
@@ -473,9 +542,7 @@ private fun PasteDialog(vm: ParcelsViewModel, familyId: String, onDismiss: () ->
                     when (r.kind) {
                         "ignored" -> Text(stringResource(R.string.pc_share_not_parcel), color = MaterialTheme.colorScheme.error)
                         else -> {
-                            val d = r.parsed.details
-                            Text(listOf(d.store, d.place, d.code.takeIf { it.isNotBlank() }?.let { stringResource(R.string.pc_code_short, it) }, d.tracking, d.recipient)
-                                .filter { !it.isNullOrBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                            FoundDetails(r.parsed.details)
                             r.link?.let { l -> Text(stringResource(when (l.verdict) { LinkGuard.Verdict.SAFE -> R.string.pc_g_safe; LinkGuard.Verdict.DANGER -> R.string.pc_g_danger; else -> R.string.pc_g_unknown }) + " · " + l.host,
                                 color = if (l.verdict == LinkGuard.Verdict.DANGER) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                         }

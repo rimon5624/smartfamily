@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -69,6 +71,11 @@ class NewScreensWalkthroughTest {
     private fun hasText(t: String) = compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun str(id: Int) = target.getString(id)
 
+    companion object {
+        /** A real message (Cheetah, Dec 2026). */
+        const val CHEETAH = "שלום בתיה רימון, איזה כיף :), משלוח 104722584 מהודולה עיצוב אופנה ב ממתין ב החמניה,שד' רוטשילד 6 קרית מלאכי. לשעות פתיחה ,פרטים ואישור איסוף לחץ כאן https://u.cheetahint.com/9yz509j מומלץ לאסוף תוך 3 ימי עסקים. תודה - צ'יטה . *אין להשיב להודעה זו*"
+    }
+
     @Test fun newScreens() {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.waitUntil(15_000) { hasTag("area_home") }
@@ -94,11 +101,32 @@ class NewScreensWalkthroughTest {
                         code = "4821", recipient = "בתיה", tracking = "RR123456789IL", deadline = "20/12"), "SMS", "NONE", announce = false)
                     com.rimon.smartfamily.parcels.ParcelInbox.process(ctx, "החבילה שלך ממתינה לאיסוף בנקודת איסוף חנות הספרים. לפרטים: https://shop-orders.example.co.il/p/77", "Shop", "WHATSAPP")
                     com.rimon.smartfamily.parcels.ParcelInbox.process(ctx, "דואר ישראל: החבילה שלך ממתינה לאיסוף. יש לשלם 3.90 ₪ דמי משלוח: https://israelpost-delivery.xyz/pay", "IsraelPost", "SMS")
+                    // 2.4: a real Cheetah message (link site not confirmed → "To check", with the details found) and an HFD-style parcel
+                    com.rimon.smartfamily.parcels.ParcelInbox.process(ctx, CHEETAH, "Cheetah", "SMS")
+                    val hfd = "היי משה, החבילה שלך מ-KSP הגיעה לנקודת האיסוף סופר יודה, הרצל 5 אשדוד. מספר משלוח 5512339870. קוד לאיסוף 2291. ניתן לאסוף תוך 1 ימי עסקים. לפרטים https://www.hfd.co.il"
+                    com.rimon.smartfamily.parcels.ParcelInbox.add(ctx, fam, com.rimon.smartfamily.parcels.ParcelParser.parse(hfd, "HFD").details, "SMS", "SAFE", announce = false)
                 }
             }
             go("parcels"); compose.waitUntil(8_000) { hasTag("pc_list") }; shot("13_parcels")
             runCatching { repeat(3) { compose.onNodeWithTag("pc_list").performTouchInput { swipeUp() } } }; shot("14_parcels_scrolled")
+            // 2.4: the original message, "remind me" and the reminder settings
+            runCatching {
+                compose.onNodeWithTag("pc_list").performScrollToNode(hasTestTag("pc_original"))
+                compose.onAllNodesWithTag("pc_original")[0].performClick(); compose.waitForIdle(); shot("17_original")
+                compose.onAllNodesWithText(str(R.string.close))[0].performClick()
+            }
+            runCatching {
+                compose.onNodeWithTag("pc_list").performScrollToNode(hasTestTag("pc_remind"))
+                compose.onAllNodesWithTag("pc_remind")[0].performClick(); compose.waitForIdle(); shot("18_remind")
+                compose.onNodeWithTag("pc_rem_tomorrow").performClick(); compose.waitForIdle(); shot("19_reminder_set")
+            }
+            runCatching {
+                compose.onNodeWithTag("pc_rem_open").performClick(); compose.waitForIdle()
+                runCatching { compose.onNodeWithTag("pc_rem_daily").performClick() }; shot("20_reminder_settings")
+                compose.onAllNodesWithText(str(R.string.close))[0].performClick()
+            }
             go("parcels_setup"); compose.waitUntil(5_000) { hasTag("pc_setup_screen") }; shot("15_parcels_setup")
+            runCatching { compose.onNodeWithTag("pc_setup_screen").performTouchInput { swipeUp(); swipeUp() } }; shot("21_setup_reminders")
             go("today"); compose.waitForIdle(); shot("16_today_parcels")
             go("appliance/dryer-test"); compose.waitForIdle()
             runCatching { compose.onAllNodesWithText(str(R.string.apl_tab_wash)).onFirst().performClick() }

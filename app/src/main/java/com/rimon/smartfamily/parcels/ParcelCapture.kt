@@ -93,14 +93,20 @@ object ParcelSmsScan {
         if (!canRead(c)) return 0 to 0
         var added = 0; var review = 0
         val since = System.currentTimeMillis() - days * 86_400_000L
+        inbox(c, since).forEach { (from, body, at) ->
+            when (ParcelInbox.process(c, body, from, "SMS", at)) { "added" -> added++; "review" -> review++ }
+        }
+        return added to review
+    }
+
+    /** (sender, text, time) of the SMS inbox since [since]. */
+    fun inbox(c: Context, since: Long): List<Triple<String, String, Long>> {
+        if (!canRead(c)) return emptyList()
         val rows = mutableListOf<Triple<String, String, Long>>()
         c.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
             "${Telephony.Sms.DATE} > ?", arrayOf(since.toString()), "${Telephony.Sms.DATE} ASC")?.use { cur ->
             while (cur.moveToNext()) rows += Triple(cur.getString(0).orEmpty(), cur.getString(1).orEmpty(), cur.getLong(2))
         }
-        rows.forEach { (from, body, at) ->
-            when (ParcelInbox.process(c, body, from, "SMS", at)) { "added" -> added++; "review" -> review++ }
-        }
-        return added to review
+        return rows
     }
 }
