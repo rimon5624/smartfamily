@@ -16,9 +16,9 @@ import javax.crypto.spec.GCMParameterSpec
  * Android Keystore (hardware-backed where the phone supports it), then kept in private prefs.
  * Used for the database passphrase and the Supabase session tokens.
  */
-class KeystoreCrypto(context: Context) {
+class KeystoreCrypto(context: Context, prefsName: String = "sf_secure") {
 
-    private val prefs = context.getSharedPreferences("sf_secure", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

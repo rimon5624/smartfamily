@@ -293,6 +293,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 2.5: opens a backup file with its password and reports what is inside — nothing on the phone changes. */
+    fun inspectBackup(uri: Uri, password: String, onRead: (com.rimon.smartfamily.backup.BackupManager.Inspected) -> Unit) = launchSafe {
+        try { onRead(c.backup.inspect(uri, password)) }
+        catch (e: com.rimon.smartfamily.backup.WrongPasswordException) { say(com.rimon.smartfamily.R.string.backup_wrong_password) }
+    }
+
     fun restoreBackup(payload: BackupPayload) = launchSafe {
         c.backup.restore(payload)
         if (payload.userId.isNotBlank()) c.settings.setUserId(payload.userId)

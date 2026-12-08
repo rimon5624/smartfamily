@@ -150,6 +150,13 @@ class SyncEngine(
 
     val tableNames: List<String> get() = tables.map { it.table }
 
+    /** 2.5: changes made on this phone that have not reached the server yet (all synced tables). */
+    fun pendingCount(): Int = tables.sumOf { t ->
+        runCatching {
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM `${t.table}` WHERE dirty = 1").use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        }.getOrDefault(0)
+    }
+
     /**
      * Quick sync of a few tables only, used every few seconds while a shared list is open
      * (SHP-9), so both phones see ticks almost at once without syncing everything.

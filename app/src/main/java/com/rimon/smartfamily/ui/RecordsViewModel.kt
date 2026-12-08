@@ -55,35 +55,35 @@ class RecordsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun payments(f: String): Flow<List<RecurringPaymentEntity>> = db.recurringPayments().observeForFamily(f)
     fun save(x: RecurringPaymentEntity) = go { db.recurringPayments().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: RecurringPaymentEntity) = go { db.recurringPayments().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: RecurringPaymentEntity) = go { db.recurringPayments().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.recurringPayments().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun pocket(f: String): Flow<List<PocketEntryEntity>> = db.pocketEntrys().observeForFamily(f)
     fun save(x: PocketEntryEntity) = go { db.pocketEntrys().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: PocketEntryEntity) = go { db.pocketEntrys().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: PocketEntryEntity) = go { db.pocketEntrys().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.pocketEntrys().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun goals(f: String): Flow<List<GoalEntity>> = db.goals().observeForFamily(f)
     fun save(x: GoalEntity) = go { db.goals().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: GoalEntity) = go { db.goals().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: GoalEntity) = go { db.goals().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.goals().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun splits(f: String): Flow<List<SplitExpenseEntity>> = db.splitExpenses().observeForFamily(f)
     fun save(x: SplitExpenseEntity) = go { db.splitExpenses().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: SplitExpenseEntity) = go { db.splitExpenses().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: SplitExpenseEntity) = go { db.splitExpenses().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.splitExpenses().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun growth(f: String): Flow<List<GrowthEntryEntity>> = db.growthEntrys().observeForFamily(f)
     fun save(x: GrowthEntryEntity) = go { db.growthEntrys().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: GrowthEntryEntity) = go { db.growthEntrys().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: GrowthEntryEntity) = go { db.growthEntrys().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.growthEntrys().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun repairs(f: String): Flow<List<RepairEntity>> = db.repairs().observeForFamily(f)
     fun save(x: RepairEntity) = go { db.repairs().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: RepairEntity) = go { db.repairs().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: RepairEntity) = go { db.repairs().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.repairs().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun meters(f: String): Flow<List<MeterReadingEntity>> = db.meterReadings().observeForFamily(f)
     fun save(x: MeterReadingEntity) = go { db.meterReadings().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: MeterReadingEntity) = go { db.meterReadings().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: MeterReadingEntity) = go { db.meterReadings().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.meterReadings().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
     fun kits(f: String): Flow<List<KitItemEntity>> = db.kitItems().observeForFamily(f)
     fun save(x: KitItemEntity) = go { db.kitItems().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: KitItemEntity) = go { db.kitItems().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: KitItemEntity) = go { db.kitItems().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.kitItems().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
     fun resetKit(f: String, kit: String, items: List<KitItemEntity>) = go {
         items.filter { it.kit == kit && it.checked }.forEach { db.kitItems().upsert(it.copy(checked = false, updatedAt = now(), dirty = true)) }
     }
@@ -93,7 +93,7 @@ class RecordsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun routine(f: String): Flow<List<RoutineStepEntity>> = db.routineSteps().observeForFamily(f)
     fun save(x: RoutineStepEntity) = go { db.routineSteps().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: RoutineStepEntity) = go { db.routineSteps().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: RoutineStepEntity) = go { db.routineSteps().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.routineSteps().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
     fun checks(f: String): Flow<List<RoutineCheckEntity>> = db.routineChecks().observeForFamily(f)
     fun toggleCheck(step: RoutineStepEntity, date: String, current: RoutineCheckEntity?) = go {
         val idd = "${step.id}|$date"
@@ -124,7 +124,7 @@ class RecordsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun tree(f: String): Flow<List<TreePersonEntity>> = db.treePersons().observeForFamily(f)
     fun save(x: TreePersonEntity) = go { db.treePersons().upsert(x.copy(updatedAt = now(), dirty = true)) }
-    fun delete(x: TreePersonEntity) = go { db.treePersons().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)) }
+    fun delete(x: TreePersonEntity) = go { db.treePersons().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.treePersons().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 }
 
 

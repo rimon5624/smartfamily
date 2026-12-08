@@ -242,7 +242,11 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
     reminding?.let { p ->
         RemindDialog(ParcelReminders.remindAt(context, p.e.id), onSet = { at -> ParcelReminders.setRemind(context, p.e.id, at); remTick++; reminding = null }, onDismiss = { reminding = null })
     }
-    original?.let { (text, sender, ctxText) -> OriginalMessageDialog(text, sender, onSafeOpen = { vm.openGate(it, ctxText) }, onDismiss = { original = null }) }
+    var sampling by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val sampleResult by vm.sampleResult.collectAsState()
+    original?.let { (text, sender, ctxText) -> OriginalMessageDialog(text, sender, onSafeOpen = { vm.openGate(it, ctxText) }, onDismiss = { original = null },
+        onSample = { vm.sampleResult.value = null; sampling = text to sender.orEmpty(); original = null }) }
+    sampling?.let { (text, sender) -> SampleDialog(text, sender, sampleResult, onSend = { vm.sendSample(text, sender) }, onDismiss = { sampling = null }) }
     gate?.let { (url, res) -> LinkGateDialog(url, res, onTrust = { vm.trust(it) }, onClose = { vm.closeGate() }) }
 }
 

@@ -5,6 +5,7 @@ package com.rimon.smartfamily.ui.screens
 import com.rimon.smartfamily.ui.components.SfTopAppBar
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -95,6 +97,7 @@ fun SettingsScreen(
     onAi: () -> Unit,
     onSmartHome: () -> Unit,
     onNotifyCheck: () -> Unit = {},
+    onHealth: () -> Unit = {},
     onTranscription: () -> Unit = {},
 ) {
     val s by vm.settings.collectAsStateWithLifecycle()
@@ -214,6 +217,7 @@ fun SettingsScreen(
                 onAi,
             )
             ClickRow(Icons.Outlined.Sensors, stringResource(R.string.sh_title), stringResource(R.string.sh_hc) + " · " + stringResource(R.string.sh_st), onSmartHome)
+            ClickRow(Icons.Outlined.MonitorHeart, stringResource(R.string.hl_title), stringResource(R.string.hl_sub), onHealth)
             ClickRow(Icons.Outlined.Notifications, stringResource(R.string.nc_title), stringResource(R.string.nc_sub), onNotifyCheck)
             ClickRow(Icons.Outlined.Mic, stringResource(R.string.tr_title), stringResource(R.string.tr_sub), onTranscription)
             // 2.2: how dates are shown everywhere
@@ -516,6 +520,10 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) vm.readBackup(uri, restorePassword) { pendingRestore = it }
     }
+    var inspected by remember { mutableStateOf<com.rimon.smartfamily.backup.BackupManager.Inspected?>(null) }
+    val inspectLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) vm.inspectBackup(uri, restorePassword) { inspected = it }
+    }
 
     SubScreen(stringResource(R.string.backup_title), onBack, busy) {
         Text(stringResource(R.string.backup_intro), style = MaterialTheme.typography.bodyMedium)
@@ -585,11 +593,35 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
             enabled = restorePassword.isNotEmpty() && !busy,
             modifier = Modifier.padding(top = 8.dp),
         ) { Text(stringResource(R.string.backup_restore)) }
+        // 2.5: check a backup file without restoring it
+        OutlinedButton(
+            onClick = { inspectLauncher.launch(arrayOf("*/*")) },
+            enabled = restorePassword.isNotEmpty() && !busy,
+            modifier = Modifier.padding(top = 4.dp).testTag("backup_inspect"),
+        ) { Text(stringResource(R.string.backup_inspect)) }
+        Text(stringResource(R.string.backup_inspect_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (busy) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                 Text(stringResource(R.string.backup_working))
             }
         }
+    }
+
+    inspected?.let { i ->
+        AlertDialog(
+            onDismissRequest = { inspected = null },
+            title = { Text(stringResource(R.string.backup_inspect_ok)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.backup_inspect_made, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(i.createdAt)), i.appVersion))
+                    Text(stringResource(R.string.backup_inspect_families, i.families.joinToString(", ")))
+                    Text(stringResource(R.string.backup_inspect_total, i.total), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(stringResource(if (i.hasChatKey) R.string.backup_inspect_chat_yes else R.string.backup_inspect_chat_no), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.backup_inspect_nothing_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { inspected = null }) { Text(stringResource(R.string.close)) } },
+        )
     }
 
     pendingRestore?.let { payload ->

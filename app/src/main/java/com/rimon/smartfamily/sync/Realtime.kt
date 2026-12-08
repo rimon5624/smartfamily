@@ -29,6 +29,8 @@ class Realtime(private val api: SupabaseApi) {
     private var job: Job? = null
     @Volatile private var socket: WebSocket? = null
     private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    /** 2.5: when the live connection opened (0 = not connected now). */
+    @Volatile var connectedSince: Long = 0L; private set
     /** Emits the table name of every change the server reports. */
     val changes: SharedFlow<String> = _changes
 
@@ -51,6 +53,7 @@ class Realtime(private val api: SupabaseApi) {
                             val changes = tables.joinToString(",") { "{\"event\":\"*\",\"schema\":\"public\",\"table\":\"$it\"}" }
                             webSocket.send("{\"topic\":\"realtime:sf-chat\",\"event\":\"phx_join\",\"ref\":\"1\",\"payload\":{\"config\":{\"postgres_changes\":[$changes]},\"access_token\":\"$token\"}}")
                             backoff = 2_000L
+                            connectedSince = System.currentTimeMillis()
                         }
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             val o = runCatching { api.json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
@@ -58,8 +61,8 @@ class Realtime(private val api: SupabaseApi) {
                             val table = ((o["payload"] as? JsonObject)?.get("data") as? JsonObject)?.get("table")?.jsonPrimitive?.contentOrNull
                             _changes.tryEmit(table ?: "chat_messages")
                         }
-                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.trySend(Unit) }
-                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.trySend(Unit) }
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { connectedSince = 0L; closed.trySend(Unit) }
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { connectedSince = 0L; closed.trySend(Unit) }
                     })
                     // heartbeat every 25 s; refresh the token every 30 min by reconnecting
                     var n = 2; val started = System.currentTimeMillis()

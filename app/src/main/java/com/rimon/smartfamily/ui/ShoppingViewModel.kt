@@ -123,7 +123,11 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     fun toggle(itemId: String) = launchSafe { repo.toggle(itemId, uid()) }
     fun approve(itemId: String) = launchSafe { repo.approve(itemId) }
     fun update(item: ListItemEntity) = launchSafe { repo.updateItem(item) }
-    fun deleteItem(itemId: String) = launchSafe { repo.deleteItem(itemId) }
+    fun deleteItem(itemId: String) = launchSafe {
+        val before = c.db.listItems().get(itemId)
+        repo.deleteItem(itemId)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.listItems().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
 
     fun finish(listId: String, toInventory: Boolean) = launchSafe {
         say(R.string.shop_finished, repo.finishShopping(listId, uid(), toInventory).toString())
@@ -153,7 +157,11 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateInventory(item: InventoryItemEntity) = launchSafe { repo.updateInventory(item) }
     fun useInventory(id: String) = launchSafe { repo.useInventory(id) }
-    fun deleteInventory(id: String) = launchSafe { repo.deleteInventory(id) }
+    fun deleteInventory(id: String) = launchSafe {
+        val before = c.db.inventory().get(id)
+        repo.deleteInventory(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.inventory().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
 
     /** Google's code scanner UI; then the free Open Food Facts database (skipped in privacy mode). */
     private suspend fun scanBarcode(): ItemDraft? {

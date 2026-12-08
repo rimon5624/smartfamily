@@ -93,7 +93,7 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveItem(TripItemEntity(id = repo.newId(), familyId = t.familyId, tripId = t.id, title = title.trim(), ownerId = ownerId, sort = 999))
     }
     fun togglePacked(i: TripItemEntity) = launchSafe { repo.saveItem(i.copy(packed = !i.packed, packedBy = if (!i.packed) uid() else "")) }
-    fun deleteItem(i: TripItemEntity) = launchSafe { repo.deleteItem(i) }
+    fun deleteItem(i: TripItemEntity) = launchSafe { repo.deleteItem(i); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.tripItems().upsert(i.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) } }
     fun resetPacked(t: TripEntity) = launchSafe { repo.resetPacked(t.id) }
     fun deleteTrip(t: TripEntity) = launchSafe { repo.deleteTrip(t) }
     /** TRV-5 learning: "we forgot it" → always pack; "never used" → stop suggesting. */
@@ -154,7 +154,7 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun newEntry(familyId: String, userId: String, date: Long) =
         BudgetEntryEntity(id = repo.newId(), familyId = familyId, amount = 0.0, date = date, payer = userId, createdBy = userId)
-    fun deleteEntry(e: BudgetEntryEntity) = launchSafe { repo.deleteEntry(e) }
+    fun deleteEntry(e: BudgetEntryEntity) = launchSafe { repo.deleteEntry(e); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.budgetEntrys().upsert(e.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) } }
     fun setLimit(familyId: String, category: String, monthly: Double) = launchSafe { repo.setLimit(familyId, category, monthly) }
 
     // ---------- home book & knowledge ----------
@@ -162,7 +162,7 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
     fun newHomeEntry(familyId: String, userId: String, section: String) =
         HomeEntryEntity(id = repo.newId(), familyId = familyId, section = section, kind = if (section == "HOME") "CONTACT" else "HOWTO", title = "", createdBy = userId)
     fun saveHomeEntry(e: HomeEntryEntity) = launchSafe { repo.saveHomeEntry(e) }
-    fun deleteHomeEntry(e: HomeEntryEntity) = launchSafe { repo.deleteHomeEntry(e) }
+    fun deleteHomeEntry(e: HomeEntryEntity) = launchSafe { repo.deleteHomeEntry(e); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.homeEntrys().upsert(e.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) } }
 
     /** Saves a secret note (Wi-Fi password, door code) encrypted for the family (KNW-2). */
     fun saveSecret(e: HomeEntryEntity, secret: String) = launchSafe {

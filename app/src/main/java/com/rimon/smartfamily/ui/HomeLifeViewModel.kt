@@ -136,7 +136,11 @@ class HomeLifeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun snooze(id: String) = launchSafe { repo.snooze(id, 3) }
-    fun deleteChore(id: String) = launchSafe { repo.deleteChore(id) }
+    fun deleteChore(id: String) = launchSafe {
+        val before = c.db.chores().get(id)
+        repo.deleteChore(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.chores().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
     fun approve(id: String) = launchSafe { repo.approveCompletion(id, uid()) }
     fun reject(id: String) = launchSafe { repo.rejectCompletion(id) }
 
@@ -153,7 +157,11 @@ class HomeLifeViewModel(app: Application) : AndroidViewModel(app) {
     fun saveDate(d: FamilyDateEntity) = launchSafe { repo.saveDate(d) }
     fun deleteDate(id: String) = launchSafe { repo.deleteDate(id) }
     fun saveEvent(e: EventEntity) = launchSafe { repo.saveEvent(e) }
-    fun deleteEvent(id: String) = launchSafe { repo.deleteEvent(id) }
+    fun deleteEvent(id: String) = launchSafe {
+        val before = c.db.events().get(id)
+        repo.deleteEvent(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.events().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
 
     fun setCity(key: String) = launchSafe { c.settings.setZmanimCity(key) }
     fun setReminders(on: Boolean) = launchSafe { c.settings.setChoreReminders(on) }

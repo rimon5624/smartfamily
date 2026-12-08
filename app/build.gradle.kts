@@ -89,8 +89,22 @@ android {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "/META-INF/versions/9/OSGI-INF/MANIFEST.MF",
-                "META-INF/DEPENDENCIES"
+                "META-INF/DEPENDENCIES",
+                // 2.5: unused BouncyCastle data (post-quantum Picnic tables, X.509 message texts) — ~1.4 MB
+                "org/bouncycastle/pqc/crypto/picnic/*.properties",
+                "org/bouncycastle/x509/*.properties",
             )
+        }
+    }
+
+    // 2.5: one APK per processor type — phones get the 64-bit ARM APK only (about half the size);
+    // the x86_64 APK is for the emulator tests.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
         }
     }
 }
@@ -101,6 +115,8 @@ ksp {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // 2.5: installs the start-up profile (baseline-prof.txt) on sideloaded phones too — faster first screens
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
     implementation(platform("com.google.firebase:firebase-bom:33.6.0"))
     implementation("com.google.firebase:firebase-messaging")
     // on-emulator walkthrough of every screen (CI)

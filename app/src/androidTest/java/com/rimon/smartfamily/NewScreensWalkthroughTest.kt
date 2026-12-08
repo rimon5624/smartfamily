@@ -127,6 +127,22 @@ class NewScreensWalkthroughTest {
             }
             go("parcels_setup"); compose.waitUntil(5_000) { hasTag("pc_setup_screen") }; shot("15_parcels_setup")
             runCatching { compose.onNodeWithTag("pc_setup_screen").performTouchInput { swipeUp(); swipeUp() } }; shot("21_setup_reminders")
+
+            // 2.5: system health, card charges on the budget screen, several actions in one sentence
+            go("health"); runCatching { compose.waitUntil(5_000) { hasTag("health_screen") } }; Thread.sleep(1500); shot("22_health")
+            runCatching { compose.onNodeWithTag("health_screen").performTouchInput { swipeUp() } }; shot("23_health_more")
+            runBlocking {
+                val ctx = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+                com.rimon.smartfamily.smart.CardSpend.setEnabled(ctx, true)
+                com.rimon.smartfamily.smart.CardSpend.offer(ctx, "ישראכרט: אושרה עסקה בכרטיס המסתיים ב-1234 בסך 45.90 ש\"ח בשופרסל דיל קרית מלאכי.", "Isracard", System.currentTimeMillis())
+            }
+            go("budget"); Thread.sleep(1200); shot("24_budget_card_charges")
+            go("quickadd"); Thread.sleep(800)
+            runCatching {
+                compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput("תוסיף חלב וביצים לרשימה ותזכיר לבדיקה מחר ב-8")
+                compose.onNodeWithTag("qa_understand").performClick(); Thread.sleep(1500); compose.waitForIdle(); shot("25_quickadd_actions")
+                compose.onAllNodesWithText(str(R.string.cancel))[0].performClick()
+            }
             go("today"); compose.waitForIdle(); shot("16_today_parcels")
             go("appliance/dryer-test"); compose.waitForIdle()
             runCatching { compose.onAllNodesWithText(str(R.string.apl_tab_wash)).onFirst().performClick() }

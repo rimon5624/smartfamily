@@ -2,6 +2,10 @@
 
 package com.rimon.smartfamily.ui.screens
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.outlined.MoreVert
 import com.rimon.smartfamily.ui.components.SfTopAppBar
 import android.content.Intent
@@ -282,6 +286,71 @@ fun TripScreen(vm: ExtrasViewModel, viewer: Viewer, tripId: String, onBack: () -
 
 // =================== Budget ===================
 
+/** 2.5: card charges from SMS — turn on, then add each one to the budget (category is a guess you can change) or dismiss it. */
+@Composable
+private fun CardChargesSection(vm: ExtrasViewModel, viewer: Viewer) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pending by com.rimon.smartfamily.smart.CardSpend.pending.collectAsState()
+    var on by remember { mutableStateOf(com.rimon.smartfamily.smart.CardSpend.enabled(context)) }
+    LaunchedEffect(Unit) { com.rimon.smartfamily.smart.CardSpend.load(context) }
+    val perm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        on = ok; com.rimon.smartfamily.smart.CardSpend.setEnabled(context, ok)
+    }
+    val mine = pending.filter { it.familyId.isBlank() || it.familyId == viewer.familyId }
+    var catFor by remember { mutableStateOf<String?>(null) }
+    androidx.compose.material3.Card(Modifier.fillMaxWidth().testTag("cs_section")) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cs_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(if (on) R.string.cs_on_sub else R.string.cs_off_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Switch(on, { want ->
+                    if (!want) { on = false; com.rimon.smartfamily.smart.CardSpend.setEnabled(context, false) }
+                    else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        on = true; com.rimon.smartfamily.smart.CardSpend.setEnabled(context, true)
+                    } else perm.launch(android.Manifest.permission.RECEIVE_SMS)
+                }, modifier = Modifier.testTag("cs_toggle"))
+            }
+            mine.forEach { ch ->
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(com.rimon.smartfamily.smart.CardSpend.format(ch) + " · " + ch.merchant.ifBlank { stringResource(R.string.cs_unknown_merchant) },
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text(listOfNotNull(SimpleDateFormat("d/M HH:mm", Locale.getDefault()).format(java.util.Date(ch.at)),
+                            ch.last4.takeIf { it.isNotBlank() }?.let { stringResource(R.string.cs_card, it) },
+                            stringResource(BUDGET_CATS.firstOrNull { it.first == ch.category }?.second ?: R.string.bcat_other)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        vm.saveEntry(BudgetEntryEntity(id = java.util.UUID.randomUUID().toString(), familyId = viewer.familyId, kind = "EXPENSE", amount = ch.amount,
+                            category = ch.category, note = listOf(ch.merchant, if (ch.currency != "ILS") ch.currency else "").filter { it.isNotBlank() }.joinToString(" · "),
+                            date = ch.at, payer = viewer.userId, createdBy = viewer.userId))
+                        com.rimon.smartfamily.smart.CardSpend.remove(context, ch.id)
+                    }, modifier = Modifier.testTag("cs_add")) { Text(stringResource(R.string.cs_add)) }
+                    OutlinedButton(onClick = { catFor = ch.id }) { Text(stringResource(R.string.cs_category)) }
+                    TextButton(onClick = { com.rimon.smartfamily.smart.CardSpend.remove(context, ch.id) }) { Text(stringResource(R.string.cs_not_mine)) }
+                }
+            }
+        }
+    }
+    catFor?.let { id ->
+        AlertDialog(onDismissRequest = { catFor = null }, title = { Text(stringResource(R.string.cs_category)) },
+            text = {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BUDGET_CATS.filter { it.first != "salary" }.forEach { (k, l) ->
+                        androidx.compose.material3.FilterChip(selected = pending.firstOrNull { it.id == id }?.category == k, onClick = {
+                            com.rimon.smartfamily.smart.CardSpend.setCategory(context, id, k); catFor = null
+                        }, label = { Text(stringResource(l)) })
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { catFor = null }) { Text(stringResource(R.string.close)) } })
+    }
+}
+
 val BUDGET_CATS = listOf(
     "food" to R.string.bcat_food, "home" to R.string.bcat_home, "bills" to R.string.bcat_bills, "kids" to R.string.bcat_kids,
     "car" to R.string.bcat_car, "health" to R.string.bcat_health, "fun" to R.string.bcat_fun, "clothes" to R.string.bcat_clothes,
@@ -320,6 +389,8 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
     ScreenScaffold(stringResource(R.string.mod_budget), R.string.help_budget, onBack, busy,
         fab = { if (!viewer.isChild) ExtendedFloatingActionButton(onClick = { editing = vm.newEntry(viewer.familyId, viewer.userId, dayInMonth) }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(stringResource(R.string.budget_add)) }) }) { pad ->
         LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 2.5: card charges read from SMS, waiting for "Add" / "Not mine"
+            if (!viewer.isChild) item { CardChargesSection(vm, viewer) }
             item {
                 if (!com.rimon.smartfamily.ui.components.LocalEmbedded.current) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { androidx.compose.material3.AssistChip(onClick = { onMoney(0) }, label = { Text("🧾 " + stringResource(R.string.money_bills)) }) }

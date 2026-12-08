@@ -284,6 +284,21 @@ private fun MainNav(vm: AppViewModel) {
             } else snackbar.showSnackbar(text)
         }
     }
+    // 2.5: Undo after delete / "collected"
+    val undoScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        com.rimon.smartfamily.ui.Undo.offers.collect { o ->
+            snackbar.currentSnackbarData?.dismiss()
+            undoScope.launch {
+                val r = snackbar.showSnackbar(context.getString(o.message), actionLabel = context.getString(R.string.undo), duration = androidx.compose.material3.SnackbarDuration.Short)
+                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { o.undo() } }
+                    com.rimon.smartfamily.sync.SyncScheduler.requestSoon(context)
+                    com.rimon.smartfamily.widget.Widgets.refresh(context)
+                }
+            }
+        }
+    }
 
     fun go(tab: Tab) = nav.navigate(tab.route) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -492,6 +507,7 @@ private fun MainNav(vm: AppViewModel) {
                     onAi = { nav.navigate("ai") },
                     onSmartHome = { nav.navigate("smarthome") },
                     onNotifyCheck = { nav.navigate("notify_check") },
+                    onHealth = { nav.navigate("health") },
                     onTranscription = { nav.navigate("transcription") },
                 )
             }
@@ -524,6 +540,9 @@ private fun MainNav(vm: AppViewModel) {
             composable("backup") { BackupScreen(vm, onBack = { nav.popBackStack() }) }
             composable("parcels_setup") { com.rimon.smartfamily.ui.screens.ParcelSetupScreen(parcelsVm, onBack = { nav.popBackStack() }) }
             composable("transcription") { com.rimon.smartfamily.ui.screens.TranscriptionScreen(isHebrew(), onBack = { nav.popBackStack() }) }
+            composable("health") {
+                com.rimon.smartfamily.ui.screens.HealthScreen(isAdmin = viewer.canManage, onBack = { nav.popBackStack() }) { r -> nav.navigate(r) }
+            }
             composable("notify_check") { com.rimon.smartfamily.ui.screens.NotificationCheckScreen(vm, onBack = { nav.popBackStack() }) }
             composable("ai") {
                 AiSettingsScreen(
@@ -626,6 +645,7 @@ private fun MainNav(vm: AppViewModel) {
                     open(when (h.kind) {
                         "item" -> "shopping/list/${h.id}"; "recipe" -> "recipe/${h.id}"; "home" -> if (h.sub == "KNOWLEDGE") "homebook/1" else "homebook/0"
                         "trip" -> "trip/${h.id}"; "poll" -> "polls"; "chore" -> "chores"; "pantry" -> "inventory"; "appliance" -> "appliance/${h.id}"
+                        "parcel" -> "parcels"; "budget" -> "budget"; "bill" -> "money/0"; "repair" -> "homex/0"; "kit" -> "homex/2"; "chat" -> "chat/${h.id}"
                         else -> "calendar"
                     })
                 }

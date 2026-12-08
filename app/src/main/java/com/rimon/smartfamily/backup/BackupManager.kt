@@ -125,7 +125,25 @@ class BackupManager(
     }
 
     /** Reads and decrypts a backup without changing anything, so the UI can confirm first. */
-    suspend fun read(uri: Uri, password: String): BackupPayload = withContext(Dispatchers.IO) {
+    suspend fun read(uri: Uri, password: String): BackupPayload = inspect(uri, password).payload
+
+    /** 2.5: what a backup file holds, read without changing anything on the phone. */
+    data class Inspected(val appVersion: String, val createdAt: Long, val payload: BackupPayload) {
+        val families get() = payload.families.filter { it.deletedAt == null }.map { it.name }
+        /** item counts by kind (only kinds that have items). */
+        val counts: Map<String, Int> get() {
+            val m = linkedMapOf("lists" to payload.lists.size, "items" to payload.listItems.size, "inventory" to payload.inventory.size)
+            runCatching {
+                val g = kotlinx.serialization.json.Json.encodeToJsonElement(com.rimon.smartfamily.sync.GeneratedBackup.serializer(), payload.generated)
+                (g as kotlinx.serialization.json.JsonObject).forEach { (k, v) -> m[k] = (v as? kotlinx.serialization.json.JsonArray)?.size ?: 0 }
+            }
+            return m.filterValues { it > 0 }
+        }
+        val total get() = counts.values.sum()
+        val hasChatKey get() = payload.chatKeyset.isNotBlank()
+    }
+
+    suspend fun inspect(uri: Uri, password: String): Inspected = withContext(Dispatchers.IO) {
         val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
         val file = runCatching { json.decodeFromString(BackupFile.serializer(), text) }
             .getOrElse { throw UnsupportedBackupException("Not a SmartFamily backup file") }
@@ -139,7 +157,7 @@ class BackupManager(
         cipher.updateAAD(SchemaInfo.BACKUP_FORMAT.toByteArray())
         val plain = runCatching { cipher.doFinal(unb64(file.ciphertext)) }.getOrElse { throw WrongPasswordException() }
         // BAK-8: older payload versions are upgraded here as the schema grows.
-        json.decodeFromString(BackupPayload.serializer(), plain.toString(Charsets.UTF_8))
+        Inspected(file.appVersion, file.createdAt, json.decodeFromString(BackupPayload.serializer(), plain.toString(Charsets.UTF_8)))
     }
 
     /** Replaces the local data with the backup; rows are marked dirty so they sync back up. */

@@ -25,6 +25,23 @@ object QuickAdd {
         "thursday" to DayOfWeek.THURSDAY, "friday" to DayOfWeek.FRIDAY, "saturday" to DayOfWeek.SATURDAY,
     )
 
+    /**
+     * 2.5: one sentence that asks for several things — "תוסיף חלב לרשימה ותזכיר לבתיה מחר ב-8" — split into parts
+     * (free, on the phone; Gemini does it better when a key is set). Splits on ", " / " וגם " / " ו" + a verb.
+     */
+    fun split(text: String): List<String> {
+        val verbs = "(?:תזכיר|תזכירי|תוסיף|תוסיפי|תקבע|תקבעי|תרשום|תרשמי|לקנות|לזכור|להזכיר|לקבוע|תכניס|תכניסי|תשמור|תשמרי|remind|add|buy|schedule)"
+        return text.split(Regex("\\s*(?:,|;|\\s+וגם\\s+|\\s+ו(?=$verbs)|\\s+and\\s+(?=$verbs))\\s*", RegexOption.IGNORE_CASE))
+            .map { it.trim() }.filter { it.length >= 2 }
+            .let { parts -> if (parts.size <= 1) listOf(text.trim()) else parts }
+    }
+
+    /** "לבתיה" / "to Batya" → the family member it names, if any. */
+    fun person(text: String, names: List<String>): String? {
+        val low = " " + text.lowercase() + " "
+        return names.firstOrNull { n -> n.isNotBlank() && n.split(' ').first().lowercase().let { f -> f.length >= 2 && (low.contains(" ל$f") || low.contains(" $f ") || low.contains(" to $f")) } }
+    }
+
     fun guess(text: String, today: LocalDate = LocalDate.now(JewishDays.ZONE)): QuickGuess {
         var t = " " + text.trim() + " "
         val low = t.lowercase()

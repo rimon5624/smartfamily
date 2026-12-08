@@ -47,7 +47,7 @@ object ParcelNearby {
             val d = ParcelInbox.details(c, p) ?: return@mapNotNull null
             if (d.lat == null || d.lng == null) return@mapNotNull null
             Geofence.Builder().setRequestId(p.id).setCircularRegion(d.lat, d.lng, RADIUS)
-                .setExpirationDuration(21L * 86_400_000L).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build()
+                .setExpirationDuration(21L * 86_400_000L).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_DWELL).setLoiteringDelay(4 * 60_000).build()
         }.take(90)
         if (fences.isEmpty()) return
         val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(fences).build()
@@ -58,7 +58,9 @@ object ParcelNearby {
 class ParcelGeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val ev = GeofencingEvent.fromIntent(intent) ?: return
-        if (ev.hasError() || ev.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
+        if (ev.hasError()) return
+        val dwell = ev.geofenceTransition == Geofence.GEOFENCE_TRANSITION_DWELL
+        if (!dwell && ev.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
         val ids = ev.triggeringGeofences?.map { it.requestId }.orEmpty()
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -69,8 +71,21 @@ class ParcelGeofenceReceiver : BroadcastReceiver() {
                 val d = here.mapNotNull { ParcelInbox.details(context, it) }
                 val place = d.firstOrNull()?.let { it.place.ifBlank { it.address } }.orEmpty()
                 val codes = d.mapNotNull { it.code.takeIf { c -> c.isNotBlank() } }.joinToString(", ")
-                ParcelInbox.notifyParcel(context, context.getString(R.string.pc_n_near_title, here.size),
-                    listOf(place, if (codes.isNotBlank()) context.getString(R.string.pc_code_short, codes) else "").filter { it.isNotBlank() }.joinToString(" · "))
+                val first = here.first()
+                val nid = ("near" + first.id).hashCode()
+                if (dwell) {
+                    // 2.5: a few minutes at the pick-up point — ask, with one-tap answers
+                    ParcelInbox.notifyParcel(context, context.getString(R.string.pc_n_dwell_title),
+                        d.firstOrNull()?.let { ParcelInbox.describe(context, it) } ?: place, id = nid,
+                        actions = listOf(
+                            context.getString(R.string.pc_collected) to ParcelActionReceiver.intent(context, ParcelActionReceiver.COLLECT, first.id, nid),
+                            context.getString(R.string.pc_n_not_yet) to ParcelActionReceiver.intent(context, ParcelActionReceiver.DISMISS, first.id, nid),
+                        ))
+                } else {
+                    ParcelInbox.notifyParcel(context, context.getString(R.string.pc_n_near_title, here.size),
+                        listOf(place, if (codes.isNotBlank()) context.getString(R.string.pc_code_short, codes) else "").filter { it.isNotBlank() }.joinToString(" · "), id = nid,
+                        actions = if (here.size == 1) listOf(context.getString(R.string.pc_collected) to ParcelActionReceiver.intent(context, ParcelActionReceiver.COLLECT, first.id, nid)) else emptyList())
+                }
             } finally { pending.finish() }
         }
     }

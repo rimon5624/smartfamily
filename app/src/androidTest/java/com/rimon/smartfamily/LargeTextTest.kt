@@ -105,7 +105,7 @@ class LargeTextTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.waitUntil(20_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("area_home")).fetchSemanticsNodes().isNotEmpty() }
             val routes = listOf("parcels", "today", "hub_home", "hub_food", "hub_money", "hub_tasks", "hub_calendar", "family",
-                "settings", "families", "ai", "notify_check", "transcription", "smarthome", "cloud", "backup", "prices", "parcels_setup")
+                "settings", "health", "families", "ai", "budget", "notify_check", "transcription", "smarthome", "cloud", "backup", "prices", "parcels_setup")
             val vertical = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
             for (r in routes) {
                 go(r)

@@ -97,7 +97,7 @@ jobs:
       - name: Name APK with version
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/*.apk "out/smartfamily-v${{ steps.ver.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "out/smartfamily-v${{ steps.ver.outputs.name }}.apk"
           ls -l out
 
       - uses: actions/upload-artifact@v4
@@ -141,7 +141,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell settings put global hide_error_dialogs 1
             adb shell settings put secure show_ime_with_hard_keyboard 1
@@ -158,7 +158,16 @@ jobs:
             grep -q "OK (" instrument.txt
             # 2.2: smoke test of the shrunk/obfuscated release build (same debug key here) over the test data
             adb logcat -c
-            adb install -r app/build/outputs/apk/release/app-release.apk
+            # 2.5: start-up profile of the real app (debug build: original names) — collected for baseline-prof.txt
+            adb shell am start -W -n com.rimon.smartfamily/.MainActivity || true
+            sleep 12
+            adb shell am start -W -n com.rimon.smartfamily/.MainActivity || true
+            sleep 8
+            adb shell killall -s SIGUSR1 com.rimon.smartfamily || true
+            sleep 4
+            adb shell pm dump-profiles --dump-classes-and-methods com.rimon.smartfamily || true
+            adb pull /data/misc/profman/com.rimon.smartfamily-primary.prof.txt screens/startup-profile.txt || true
+            adb install -r app/build/outputs/apk/release/app-x86_64-release.apk
             adb shell am start -W -n com.rimon.smartfamily/.MainActivity
             sleep 25
             adb shell screencap -p /sdcard/release.png && adb pull /sdcard/release.png screens/release_smoke.png || true

@@ -45,6 +45,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Done
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -571,8 +573,16 @@ private fun MessageBubble(
                 Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                     if (m.entity.editedAt != null && !deleted) Text(stringResource(R.string.chat_edited) + " · ", style = MaterialTheme.typography.labelSmall)
                     Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.entity.sentAt)), style = MaterialTheme.typography.labelSmall)
-                    if (mine) Icon(Icons.Outlined.DoneAll, if (readByAll) stringResource(R.string.chat_read_all) else null, Modifier.padding(start = 4.dp).size(14.dp),
-                        tint = if (readByAll) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    // 2.5: three states — waiting to send (clock), reached the server (✓), read by everyone (✓✓ coloured)
+                    if (mine) {
+                        val (icon, desc) = when {
+                            m.entity.dirty -> Icons.Outlined.Schedule to stringResource(R.string.chat_state_waiting)
+                            readByAll -> Icons.Outlined.DoneAll to stringResource(R.string.chat_read_all)
+                            else -> Icons.Outlined.Done to stringResource(R.string.chat_state_sent)
+                        }
+                        Icon(icon, desc, Modifier.padding(start = 4.dp).size(14.dp).testTag("chat_state"),
+                            tint = if (readByAll && !m.entity.dirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    }
                 }
             }
             DropdownMenu(menu, { menu = false }) {

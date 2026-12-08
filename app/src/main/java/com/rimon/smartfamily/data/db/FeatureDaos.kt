@@ -163,6 +163,10 @@ interface ChatMessageDao : ChatMessageDaoBase {
 
     @Query("SELECT * FROM chat_messages WHERE deletedAt IS NULL AND sentAt > :since AND senderId != :me ORDER BY sentAt")
     suspend fun incomingSince(since: Long, me: String): List<ChatMessageEntity>
+
+    /** 2.5 search: the newest messages of a family (decrypted on the phone to search them). */
+    @Query("SELECT * FROM chat_messages WHERE familyId = :familyId AND deletedAt IS NULL ORDER BY sentAt DESC LIMIT :limit")
+    suspend fun recent(familyId: String, limit: Int): List<ChatMessageEntity>
 }
 
 @Dao
@@ -267,6 +271,11 @@ interface SearchDao {
         UNION ALL SELECT 'chore', id, title, '' FROM chores WHERE familyId = :f AND deletedAt IS NULL AND title LIKE '%' || :q || '%'
         UNION ALL SELECT 'pantry', id, name, location FROM inventory_items WHERE familyId = :f AND deletedAt IS NULL AND name LIKE '%' || :q || '%'
         UNION ALL SELECT 'appliance', id, name, brand FROM appliances WHERE familyId = :f AND deletedAt IS NULL AND (name LIKE '%' || :q || '%' OR brand LIKE '%' || :q || '%' OR model LIKE '%' || :q || '%')
+        UNION ALL SELECT 'parcel', id, storeName, carrier FROM parcels WHERE familyId = :f AND deletedAt IS NULL AND (storeName LIKE '%' || :q || '%' OR carrier LIKE '%' || :q || '%')
+        UNION ALL SELECT 'budget', id, CASE WHEN note != '' THEN note ELSE category END, date FROM budget_entries WHERE familyId = :f AND deletedAt IS NULL AND (note LIKE '%' || :q || '%' OR category LIKE '%' || :q || '%')
+        UNION ALL SELECT 'bill', id, title, '' FROM recurring_payments WHERE familyId = :f AND deletedAt IS NULL AND (title LIKE '%' || :q || '%' OR note LIKE '%' || :q || '%')
+        UNION ALL SELECT 'repair', id, title, item FROM repairs WHERE familyId = :f AND deletedAt IS NULL AND (title LIKE '%' || :q || '%' OR item LIKE '%' || :q || '%' OR fixedBy LIKE '%' || :q || '%' OR note LIKE '%' || :q || '%')
+        UNION ALL SELECT 'kit', id, title, kit FROM kit_items WHERE familyId = :f AND deletedAt IS NULL AND title LIKE '%' || :q || '%'
         LIMIT 80
     """)
     suspend fun search(f: String, q: String): List<SearchHit>

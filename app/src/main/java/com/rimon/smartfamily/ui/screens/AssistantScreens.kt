@@ -1,5 +1,8 @@
 package com.rimon.smartfamily.ui.screens
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material.icons.outlined.AutoAwesome
 import com.rimon.smartfamily.ui.components.SfTopAppBar
 import android.app.Application
 import android.content.Intent
@@ -84,12 +87,67 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         try { block() } catch (e: Exception) { _messages.tryEmit(UiMessage.Text(e.message ?: e.javaClass.simpleName)) }
     }
 
+    // ---------- 2.5: one sentence → several actions ----------
+    data class SmartAction(val kind: QuickKind, val title: String, val date: LocalDate?, val time: LocalTime?, val who: String = "", val selected: Boolean = true)
+    val actions = MutableStateFlow<List<SmartAction>?>(null)
+    val understanding = MutableStateFlow(false)
+    val aiReady: Boolean get() = c.gemini.isConfigured
+
+    fun understand(familyId: String, text: String) = viewModelScope.launch {
+        understanding.value = true
+        val names = runCatching { c.families.observeMembers(familyId).first().filter { it.deletedAt == null && it.status == "ACTIVE" }.map { it.displayName } }.getOrDefault(emptyList())
+        val today = LocalDate.now(JewishDays.ZONE)
+        val ai = if (!c.gemini.isConfigured) null else runCatching {
+            val prompt = "Split this family request into separate actions. Today is $today (${today.dayOfWeek}). Family members: ${names.joinToString()}. " +
+                "Reply ONLY with a JSON array; each item: {\"type\":\"shopping|event|chore|note\",\"title\":\"short title in the request's language\"," +
+                "\"date\":\"YYYY-MM-DD or null\",\"time\":\"HH:MM or null\",\"person\":\"member name or null\"}. " +
+                "A reminder for someone is a chore with that person. Shopping titles list only the items. Request: \"$text\""
+            val raw = c.gemini.ask(prompt).substringAfter("[", "").substringBeforeLast("]", "")
+            (kotlinx.serialization.json.Json.parseToJsonElement("[$raw]") as kotlinx.serialization.json.JsonArray).mapNotNull { e ->
+                val o = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+                fun f(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it != "null" && it.isNotBlank() }
+                val kind = when (f("type")) { "shopping" -> QuickKind.SHOPPING; "event" -> QuickKind.EVENT; "note" -> QuickKind.NOTE; else -> QuickKind.CHORE }
+                SmartAction(kind, f("title") ?: return@mapNotNull null, f("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                    f("time")?.let { runCatching { LocalTime.parse(it) }.getOrNull() }, f("person").orEmpty())
+            }.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+        actions.value = ai ?: QuickAdd.split(text).map { part ->
+            val g = QuickAdd.guess(part, today)
+            SmartAction(g.kind, g.title, g.date, g.time, QuickAdd.person(part, names).orEmpty())
+        }
+        understanding.value = false
+    }
+    fun toggleAction(i: Int) { actions.value = actions.value?.mapIndexed { j, a -> if (j == i) a.copy(selected = !a.selected) else a } }
+    fun clearActions() { actions.value = null }
+
+    fun saveAll(familyId: String, asRequest: Boolean) = launchSafe {
+        val list = actions.value.orEmpty().filter { it.selected }
+        val members = runCatching { c.families.observeMembers(familyId).first() }.getOrDefault(emptyList())
+        list.forEach { a ->
+            val who = members.firstOrNull { m -> a.who.isNotBlank() && m.displayName.split(' ').first().equals(a.who.split(' ').first(), ignoreCase = true) }?.userId
+            save(familyId, a.kind, a.title, a.date, a.time, asRequest, assignee = who).join()
+        }
+        actions.value = null
+        _messages.tryEmit(UiMessage.Res(R.string.qa_saved_n, list.size.toString()))
+    }
+
     fun search(familyId: String, q: String) = launchSafe {
-        hits.value = if (q.trim().length < 2) emptyList() else c.db.search().search(familyId, q.trim())
+        val t = q.trim()
+        if (t.length < 2) { hits.value = emptyList(); return@launchSafe }
+        val db = c.db.search().search(familyId, t)
+        hits.value = db
+        // 2.5: chat messages are end-to-end encrypted, so they are searched here on the phone (newest 600)
+        val chat = runCatching {
+            c.db.chatMessages().recent(familyId, 600).mapNotNull { m ->
+                val text = c.chat.decrypt(m)?.text.orEmpty()
+                if (text.contains(t, ignoreCase = true)) SearchHit("chat", m.chatId, text.take(80), java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale.getDefault()).format(java.util.Date(m.sentAt))) else null
+            }.take(20)
+        }.getOrDefault(emptyList())
+        if (chat.isNotEmpty()) hits.value = db + chat
     }
 
     /** Saves a quick-add sentence as the chosen kind of item. */
-    fun save(familyId: String, kind: QuickKind, title: String, date: LocalDate?, time: LocalTime?, asRequest: Boolean) = launchSafe {
+    fun save(familyId: String, kind: QuickKind, title: String, date: LocalDate?, time: LocalTime?, asRequest: Boolean, assignee: String? = null) = launchSafe {
         val s = c.settings.current()
         val uid = s.userId
         when (kind) {
@@ -109,7 +167,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
             QuickKind.CHORE -> {
                 val ch = c.homeLife.newChore(familyId, title, uid, Schedule.ONCE, Cities.byKey(s.zmanimCity))
                 val due = JewishDays.startMs(date ?: LocalDate.now(JewishDays.ZONE)) + ((time ?: LocalTime.of(18, 0)).toSecondOfDay() * 1000L)
-                c.db.chores().get(ch.id)?.let { c.homeLife.saveChore(it.copy(nextDue = due), Cities.byKey(s.zmanimCity)) }
+                c.db.chores().get(ch.id)?.let { c.homeLife.saveChore(it.copy(nextDue = due, assignee = assignee ?: it.assignee), Cities.byKey(s.zmanimCity)) }
                 _messages.tryEmit(UiMessage.Res(R.string.qa_saved_chore))
             }
             QuickKind.NOTE -> {
@@ -128,6 +186,9 @@ fun QuickAddDialog(vm: AssistantViewModel, viewer: Viewer, onDismiss: () -> Unit
     var text by rememberSaveable { mutableStateOf(initialText) }
     val guess = remember(text) { QuickAdd.guess(text) }
     var kind by remember(guess.kind) { mutableStateOf(guess.kind) }
+    val actions by vm.actions.collectAsState()
+    val busy by vm.understanding.collectAsState()
+    LaunchedEffect(text) { if (vm.actions.value != null) vm.clearActions() }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { text = it }
     }
@@ -152,22 +213,43 @@ fun QuickAddDialog(vm: AssistantViewModel, viewer: Viewer, onDismiss: () -> Unit
                             FilterChip(kind == k, { kind = k }, { Text(stringResource(l)) })
                         }
                     }
-                    Text(
+                    if (actions == null) Text(
                         "→ " + guess.title + (guess.date?.let { " · ${it.dayOfMonth}/${it.monthValue}" } ?: "") + (guess.time?.let { " · $it" } ?: ""),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                     )
+                    // 2.5: several things in one sentence
+                    if (actions == null) TextButton(onClick = { vm.understand(viewer.familyId, text) }, enabled = !busy, modifier = Modifier.testTag("qa_understand")) {
+                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                        Text(stringResource(if (vm.aiReady) R.string.qa_understand_ai else R.string.qa_understand))
+                    }
+                    if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    actions?.let { list ->
+                        Text(stringResource(R.string.qa_actions_title, list.count { it.selected }), style = MaterialTheme.typography.labelLarge)
+                        list.forEachIndexed { i, a ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vm.toggleAction(i) }) {
+                                androidx.compose.material3.Checkbox(a.selected, { vm.toggleAction(i) })
+                                Text(kindEmojiOf(a.kind) + " " + a.title +
+                                    (a.date?.let { " · ${it.dayOfMonth}/${it.monthValue}" } ?: "") + (a.time?.let { " · $it" } ?: "") +
+                                    (if (a.who.isNotBlank()) " · " + a.who else ""), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        TextButton(onClick = { vm.clearActions() }) { Text(stringResource(R.string.qa_single)) }
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = text.isNotBlank() && viewer.familyId.isNotEmpty(), onClick = {
-                vm.save(viewer.familyId, kind, guess.title, guess.date, guess.time, asRequest = viewer.isChild)
+            TextButton(enabled = text.isNotBlank() && viewer.familyId.isNotEmpty() && !busy, onClick = {
+                if (actions != null) vm.saveAll(viewer.familyId, asRequest = viewer.isChild)
+                else vm.save(viewer.familyId, kind, guess.title, guess.date, guess.time, asRequest = viewer.isChild)
                 onDismiss()
-            }) { Text(stringResource(R.string.save)) }
+            }, modifier = Modifier.testTag("qa_save")) { Text(actions?.let { stringResource(R.string.qa_save_n, it.count { a -> a.selected }) } ?: stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = { vm.clearActions(); onDismiss() }) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+private fun kindEmojiOf(k: QuickKind) = when (k) { QuickKind.SHOPPING -> "🛒"; QuickKind.EVENT -> "🗓"; QuickKind.CHORE -> "⏰"; QuickKind.NOTE -> "📝" }
 
 // ---------------------------------------------------------------------------------------------- search
 
@@ -201,10 +283,12 @@ fun SearchScreen(vm: AssistantViewModel, viewer: Viewer, onBack: () -> Unit, onO
     }
 }
 
-private fun kindEmoji(k: String) = when (k) { "item" -> "🛒"; "recipe" -> "🍲"; "home" -> "🏠"; "event" -> "📅"; "date" -> "🎂"; "trip" -> "🧳"; "poll" -> "📊"; "chore" -> "🧹"; "pantry" -> "🥫"; "appliance" -> "🔌"; else -> "•" }
+private fun kindEmoji(k: String) = when (k) { "item" -> "🛒"; "recipe" -> "🍲"; "home" -> "🏠"; "event" -> "📅"; "date" -> "🎂"; "trip" -> "🧳"; "poll" -> "📊"; "chore" -> "🧹"; "pantry" -> "🥫"; "appliance" -> "🔌"
+    "parcel" -> "📦"; "budget" -> "💸"; "bill" -> "🧾"; "repair" -> "🔧"; "kit" -> "🧰"; "chat" -> "💬"; else -> "•" }
 private fun kindLabel(k: String) = when (k) {
     "item" -> R.string.mod_shopping; "recipe" -> R.string.mod_recipes; "home" -> R.string.mod_homebook; "event", "date" -> R.string.mod_calendar
     "trip" -> R.string.mod_travel; "poll" -> R.string.mod_polls; "chore" -> R.string.mod_chores; "pantry" -> R.string.mod_inventory; "appliance" -> R.string.mod_appliances
+    "parcel" -> R.string.mod_parcels; "budget" -> R.string.mod_budget; "bill" -> R.string.money_bills; "repair" -> R.string.hx_repairs; "kit" -> R.string.hx_kits; "chat" -> R.string.mod_chat
     else -> R.string.search_all
 }
 

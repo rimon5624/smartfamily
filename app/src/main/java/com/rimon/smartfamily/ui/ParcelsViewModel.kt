@@ -36,13 +36,20 @@ class ParcelsViewModel(app: Application) : AndroidViewModel(app) {
     fun waitingCount(familyId: String) = c.db.parcels().waitingCount(familyId)
 
     private suspend fun me() = c.settings.current().userId
-    private suspend fun put(e: ParcelEntity) { c.db.parcels().upsert(e.copy(updatedAt = System.currentTimeMillis(), dirty = true)); SyncScheduler.requestSoon(ctx); ParcelNearby.refresh(ctx) }
+    private suspend fun put(e: ParcelEntity) { c.db.parcels().upsert(e.copy(updatedAt = System.currentTimeMillis(), dirty = true)); SyncScheduler.requestSoon(ctx); ParcelNearby.refresh(ctx); com.rimon.smartfamily.widget.Widgets.refresh(ctx) }
 
     fun claim(e: ParcelEntity) = viewModelScope.launch { put(e.copy(status = "CLAIMED", claimedBy = me())) }
     fun unclaim(e: ParcelEntity) = viewModelScope.launch { put(e.copy(status = "WAITING", claimedBy = "")) }
-    fun collected(e: ParcelEntity, by: String? = null) = viewModelScope.launch { put(e.copy(status = "COLLECTED", collectedBy = by ?: me(), collectedAt = System.currentTimeMillis())) }
+    /** 2.5: sends an anonymised sample (the user saw exactly what is sent); reports back in a short message. */
+    val sampleResult = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    fun sendSample(text: String, sender: String) = viewModelScope.launch { sampleResult.value = ParcelInbox.sendSample(ctx, text, sender) }
+
+    fun collected(e: ParcelEntity, by: String? = null) = viewModelScope.launch {
+        put(e.copy(status = "COLLECTED", collectedBy = by ?: me(), collectedAt = System.currentTimeMillis()))
+        com.rimon.smartfamily.ui.Undo.offer(com.rimon.smartfamily.R.string.undo_collected) { put(e) }
+    }
     fun reopen(e: ParcelEntity) = viewModelScope.launch { put(e.copy(status = "WAITING", collectedBy = "", collectedAt = null, claimedBy = "")) }
-    fun delete(e: ParcelEntity) = viewModelScope.launch { put(e.copy(deletedAt = System.currentTimeMillis())) }
+    fun delete(e: ParcelEntity) = viewModelScope.launch { put(e.copy(deletedAt = System.currentTimeMillis())); com.rimon.smartfamily.ui.Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { put(e.copy(deletedAt = null)) } }
 
     fun saveManual(familyId: String, existing: ParcelEntity?, d: ParcelDetails) = viewModelScope.launch {
         val link = d.link.trim()

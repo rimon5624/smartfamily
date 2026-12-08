@@ -164,7 +164,7 @@ fun RemindDialog(current: Long?, onSet: (Long?) -> Unit, onDismiss: () -> Unit) 
  * each one can only be opened through the safety screen.
  */
 @Composable
-fun OriginalMessageDialog(text: String, sender: String?, onSafeOpen: (String) -> Unit, onDismiss: () -> Unit) {
+fun OriginalMessageDialog(text: String, sender: String?, onSafeOpen: (String) -> Unit, onDismiss: () -> Unit, onSample: (() -> Unit)? = null) {
     val links = remember(text) { ParcelParser.urlRegex.findAll(text).map { it.value.trimEnd('.', ',', ')', '!', '?') }.filter { it.contains('.') }.distinct().toList() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val shown = remember(text, muted) {
@@ -198,5 +198,28 @@ fun OriginalMessageDialog(text: String, sender: String?, onSafeOpen: (String) ->
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        dismissButton = { if (onSample != null) TextButton(onClick = onSample, modifier = Modifier.testTag("pc_sample")) { Text(stringResource(R.string.pc_sample)) } })
+}
+
+/** 2.5: shows exactly what will be sent (personal details removed) before sending a sample. */
+@Composable
+fun SampleDialog(text: String, sender: String, result: Boolean?, onSend: () -> Unit, onDismiss: () -> Unit) {
+    val anon = remember(text, sender) { com.rimon.smartfamily.parcels.ParcelInbox.anonymize(text, sender) }
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pc_sample_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.pc_sample_body), style = MaterialTheme.typography.bodySmall)
+                Text(anon, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)).padding(12.dp).testTag("pc_sample_text"))
+                when (result) {
+                    true -> Text(stringResource(R.string.pc_sample_sent), color = MaterialTheme.colorScheme.tertiary)
+                    false -> Text(stringResource(R.string.pc_sample_failed), color = MaterialTheme.colorScheme.error)
+                    null -> {}
+                }
+            }
+        },
+        confirmButton = { if (result != true) TextButton(onClick = onSend) { Text(stringResource(R.string.pc_sample_send)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } })
 }

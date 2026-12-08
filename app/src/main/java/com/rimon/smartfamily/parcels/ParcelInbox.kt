@@ -212,6 +212,7 @@ object ParcelInbox {
         if (announce) notifyParcel(c, c.getString(R.string.pc_n_new_title), describe(c, full))
         ParcelNearby.refresh(c)
         if (full.deadlineAt != null) ParcelReminders.schedule(c)
+        com.rimon.smartfamily.widget.Widgets.refresh(c)
         return true
     }
 
@@ -253,12 +254,67 @@ object ParcelInbox {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun notifyParcel(c: Context, title: String, text: String, id: Int = (System.currentTimeMillis() % 100_000).toInt()) {
+    fun notifyParcel(c: Context, title: String, text: String, id: Int = (System.currentTimeMillis() % 100_000).toInt(),
+                     actions: List<Pair<String, PendingIntent>> = emptyList()) {
         if (!canNotify(c)) return
         channel(c)
-        val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(openParcels(c, 7100)).setAutoCancel(true).build()
-        runCatching { NotificationManagerCompat.from(c).notify(7000 + id % 900, n) }
+        val b = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(openParcels(c, 7100)).setAutoCancel(true)
+        actions.forEach { (label, pi) -> b.addAction(0, label, pi) }
+        runCatching { NotificationManagerCompat.from(c).notify(notificationId(id), b.build()) }
+    }
+    fun notificationId(id: Int) = 7000 + Math.floorMod(id, 900)
+
+    /**
+     * 2.5: a message with personal details taken out, so it can be sent as a sample to improve recognition:
+     * the recipient's name, long numbers (tracking, codes, phones — replaced by other digits of the same length),
+     * e-mail addresses and the private part of links. Shown to the user before anything is sent.
+     */
+    fun anonymize(text: String, sender: String = ""): String {
+        var t = text
+        val rnd = java.util.Random(text.hashCode().toLong())
+        ParcelParser.parse(text, sender).details.recipient.takeIf { it.isNotBlank() }?.let { r ->
+            r.split(' ').filter { it.length >= 2 }.forEach { w -> t = t.replace(w, "X".repeat(w.length.coerceAtMost(5))) }
+        }
+        t = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+").replace(t, "x@x.x")
+        t = ParcelParser.urlRegex.replace(t) { m ->
+            val host = LinkGuard.hostOf(m.value)
+            if (host.isBlank()) "link" else "https://$host/…"
+        }
+        t = Regex("\\d{4,}").replace(t) { m -> m.value.map { ('0' + rnd.nextInt(10)) }.joinToString("") }
+        return t
+    }
+
+    suspend fun sendSample(c: Context, text: String, sender: String): Boolean = runCatching {
+        val k = container(c)
+        if (!k.api.isSignedIn) return false
+        val sample = anonymize(text, sender)
+        val parsed = ParcelParser.parse(sample, sender).details.copy(original = "")
+        val row = kotlinx.serialization.json.buildJsonObject {
+            put("app_version", kotlinx.serialization.json.JsonPrimitive(com.rimon.smartfamily.BuildConfig.VERSION_NAME))
+            put("sender", kotlinx.serialization.json.JsonPrimitive(Regex("\\d").replace(sender, "0").take(60)))
+            put("sample", kotlinx.serialization.json.JsonPrimitive(sample.take(1500)))
+            put("parsed", kotlinx.serialization.json.JsonPrimitive(json.encodeToString(ParcelDetails.serializer(), parsed).take(2000)))
+        }
+        k.api.insert("parcel_samples", row.toString())
+        true
+    }.getOrDefault(false)
+
+    /** 2.5: marks a parcel collected from outside the app (widget, "Collected?" notification). */
+    suspend fun markCollected(c: Context, id: String) {
+        val k = container(c)
+        val e = k.db.parcels().get(id) ?: return
+        if (e.status == "COLLECTED" || e.deletedAt != null) return
+        val now = System.currentTimeMillis()
+        k.db.parcels().upsert(e.copy(status = "COLLECTED", collectedBy = k.settings.current().userId, collectedAt = now, updatedAt = now, dirty = true))
+        SyncScheduler.requestSoon(c); ParcelNearby.refresh(c); com.rimon.smartfamily.widget.Widgets.refresh(c)
+    }
+    suspend fun markOnMyWay(c: Context, id: String) {
+        val k = container(c)
+        val e = k.db.parcels().get(id) ?: return
+        if (e.status != "WAITING" || e.deletedAt != null) return
+        k.db.parcels().upsert(e.copy(status = "CLAIMED", claimedBy = k.settings.current().userId, updatedAt = System.currentTimeMillis(), dirty = true))
+        SyncScheduler.requestSoon(c); com.rimon.smartfamily.widget.Widgets.refresh(c)
     }
 
     private fun notifyReview(c: Context, item: ReviewItem) {

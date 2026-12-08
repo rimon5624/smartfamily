@@ -26,13 +26,20 @@ private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 /** 2.3: incoming SMS → parcel pipeline (only when the user turned SMS reading on in the parcels setup). */
 class ParcelSmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION || !ParcelInbox.smsOn(context)) return
+        val cards = com.rimon.smartfamily.smart.CardSpend.enabled(context)
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION || !(ParcelInbox.smsOn(context) || cards)) return
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val sender = parts.firstOrNull()?.displayOriginatingAddress.orEmpty()
         val text = parts.joinToString("") { it.displayMessageBody.orEmpty() }
         val at = parts.firstOrNull()?.timestampMillis ?: System.currentTimeMillis()
         val pending = goAsync()
-        scope.launch { try { ParcelInbox.process(context.applicationContext, text, sender, "SMS", at) } finally { pending.finish() } }
+        scope.launch {
+            try {
+                // 2.5: a card charge is never a parcel; each pipeline keeps only what is its own
+                val card = cards && com.rimon.smartfamily.smart.CardSpend.offer(context.applicationContext, text, sender, at)
+                if (!card && ParcelInbox.smsOn(context)) ParcelInbox.process(context.applicationContext, text, sender, "SMS", at)
+            } finally { pending.finish() }
+        }
     }
 }
 

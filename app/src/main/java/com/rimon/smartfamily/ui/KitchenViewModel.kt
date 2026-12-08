@@ -96,7 +96,11 @@ class KitchenViewModel(app: Application) : AndroidViewModel(app) {
         RecipeEntity(id = UUID.randomUUID().toString(), familyId = familyId, title = "", createdBy = userId)
 
     fun save(r: RecipeEntity) = launchSafe { repo.saveRecipe(r) }
-    fun delete(id: String) = launchSafe { repo.deleteRecipe(id) }
+    fun delete(id: String) = launchSafe {
+        val before = c.db.recipes().get(id)
+        repo.deleteRecipe(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.recipes().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
     fun toggleFavorite(r: RecipeEntity) = launchSafe { repo.saveRecipe(r.copy(favorite = !r.favorite)) }
     fun markCooked(id: String) = launchSafe { repo.markCooked(id) }
     fun rate(r: RecipeEntity, stars: Int) = launchSafe { repo.rate(r.id, r.familyId, uid(), stars) }

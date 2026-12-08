@@ -119,6 +119,11 @@ class SupabaseApi(
         )
     }
 
+    /** 2.5: one write-only row (crash reports, parcel samples). */
+    suspend fun insert(table: String, rowJson: String) {
+        call("POST", "/rest/v1/$table", rowJson, extraHeaders = mapOf("Prefer" to "return=minimal"))
+    }
+
     /** Rows changed on the server after [since] (server milliseconds), oldest first. */
     suspend fun changedSince(table: String, since: Long, limit: Int = 500): String =
         call("GET", "/rest/v1/$table?select=*&updated_at=gt.$since&order=updated_at.asc&limit=$limit", null)

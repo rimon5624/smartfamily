@@ -105,6 +105,20 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
         }
 
+        // 2.5: once a month, family admins get a note if the server's own security check finds a problem
+        runCatching {
+            val sp = applicationContext.getSharedPreferences("sf_health", android.content.Context.MODE_PRIVATE)
+            val me = c.settings.current().userId
+            val admin = c.db.members().all().any { it.userId == me && it.deletedAt == null && it.status == "ACTIVE" && com.rimon.smartfamily.model.Role.parse(it.role).canManage }
+            if (admin && System.currentTimeMillis() - sp.getLong("sec_checked", 0L) > 30L * 86_400_000L) {
+                val issues = com.rimon.smartfamily.ui.screens.Health.securityIssues(applicationContext)
+                if (issues != null) {
+                    sp.edit().putLong("sec_checked", System.currentTimeMillis()).apply()
+                    if (issues.isNotEmpty()) fresh += "sec:${System.currentTimeMillis() / 86_400_000L}" to applicationContext.getString(R.string.hl_security_alert, issues.size)
+                }
+            }
+        }
+
         // 2.0: bills and subscriptions the day before (and roll the next date forward once it passed)
         val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Jerusalem"))
         if (hour >= 9) runCatching {
