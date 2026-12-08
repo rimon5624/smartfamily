@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.foundation.layout.width
@@ -113,7 +115,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull()
         actions.value = ai ?: QuickAdd.split(text).map { part ->
             val g = QuickAdd.guess(part, today)
-            SmartAction(g.kind, g.title, g.date, g.time, QuickAdd.person(part, names).orEmpty())
+            val who = QuickAdd.person(part, names)
+            SmartAction(g.kind, QuickAdd.cleanTitle(g.title, who), g.date, g.time ?: QuickAdd.hourOnly(part), who.orEmpty())
         }
         understanding.value = false
     }
@@ -208,7 +211,7 @@ fun QuickAddDialog(vm: AssistantViewModel, viewer: Viewer, onDismiss: () -> Unit
                     }) { Icon(Icons.Outlined.Mic, stringResource(R.string.qa_voice)) }
                 }
                 if (text.isNotBlank()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(QuickKind.SHOPPING to R.string.qa_shopping, QuickKind.EVENT to R.string.qa_event, QuickKind.CHORE to R.string.qa_chore, QuickKind.NOTE to R.string.qa_note).forEach { (k, l) ->
                             FilterChip(kind == k, { kind = k }, { Text(stringResource(l)) })
                         }

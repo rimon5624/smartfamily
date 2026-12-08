@@ -36,6 +36,21 @@ object QuickAdd {
             .let { parts -> if (parts.size <= 1) listOf(text.trim()) else parts }
     }
 
+    /** 2.5: "תוסיף חלב וביצים לרשימה" → "חלב וביצים"; "תזכיר לבתיה לקחת תרופה" → "לקחת תרופה" (person kept separately). */
+    fun cleanTitle(part: String, person: String? = null): String {
+        var t = " " + part.trim() + " "
+        t = t.replace(Regex("^\\s*(?:תוסיף|תוסיפי|תוסיפו|תכניס|תכניסי|תרשום|תרשמי|תזכיר|תזכירי|תזכירו|תקבע|תקבעי|לקנות|תקנה|תקני|add|remind|buy)\\s+(?:לי\\s+|גם\\s+)?", RegexOption.IGNORE_CASE), " ")
+        t = t.replace(Regex("\\s+(?:ל|אל\\s+)?(?:ה)?רשימ(?:ה|ת\\s+(?:ה)?קניות)\\s*$"), " ").replace(Regex("\\s+to the (?:shopping )?list\\s*$", RegexOption.IGNORE_CASE), " ")
+        person?.split(' ')?.firstOrNull()?.takeIf { it.length >= 2 }?.let { p -> t = t.replace(Regex("(?:^|\\s)(?:ל|את\\s+|to\\s+)$p(?=\\s)", RegexOption.IGNORE_CASE), " ") }
+        t = t.replace(Regex("\\s+(?:ב-?|בשעה\\s+|at\\s+)\\d{1,2}(?:[:.]\\d{2})?(?=\\s|$)"), " ")
+        t = t.replace(Regex("\\s+(?:מחר|היום|מחרתיים|tomorrow|today)(?=\\s|$)", RegexOption.IGNORE_CASE), " ")
+        return t.replace(Regex("\\s+"), " ").trim().ifBlank { part.trim() }
+    }
+
+    /** "ב-8" / "בשעה 8" / "at 8" → 08:00 (hours 1–23), when no hh:mm was written. */
+    fun hourOnly(text: String): LocalTime? = Regex("(?:ב-?|בשעה\\s+|at\\s+)(\\d{1,2})(?![:.\\d/])", RegexOption.IGNORE_CASE).find(text)
+        ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..23 }?.let { LocalTime.of(it, 0) }
+
     /** "לבתיה" / "to Batya" → the family member it names, if any. */
     fun person(text: String, names: List<String>): String? {
         val low = " " + text.lowercase() + " "
