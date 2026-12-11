@@ -2048,6 +2048,7 @@
     <string name="mg_prepay_amount">סכום לפירעון (₪)</string>
     <string name="mg_prepay_note">הערכה לפני עמלות פירעון מוקדם; הקובע הוא הדוח של הבנק.</string>
     <string name="mg_prime">פריים: %1$s</string>
+    <string name="mg_prime_missing">הפריים עוד לא ידוע — לחיצה כדי להקליד (ריבית בנק ישראל + 1.5%)</string>
     <string name="mg_prime_edit">פריים (%)</string>
     <string name="mg_rate">ריבית שנתית (%)</string>
     <string name="mg_rates">ריביות</string>

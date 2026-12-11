@@ -58,7 +58,7 @@ data class CardAdded(val last4: String, val amount: Double, val at: Long, val en
 object CardSpend {
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val zone: ZoneId = ZoneId.of("Asia/Jerusalem")
+    private val zone: ZoneId = ZoneId.systemDefault()
 
     private val _pending = MutableStateFlow<List<CardCharge>>(emptyList())
     val pending: StateFlow<List<CardCharge>> = _pending

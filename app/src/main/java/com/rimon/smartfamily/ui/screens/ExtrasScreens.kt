@@ -99,7 +99,7 @@ import java.util.TimeZone
 
 private val ymd = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 private fun dmy(ms: Long) = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ms))
-private fun money(v: Double) = "₪" + String.format(Locale.US, "%,.0f", v)
+private fun money(v: Double) = "\u2066" + (if (v < 0) "−" else "") + "₪" + String.format(Locale.US, "%,.0f", kotlin.math.abs(v)) + "\u2069"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

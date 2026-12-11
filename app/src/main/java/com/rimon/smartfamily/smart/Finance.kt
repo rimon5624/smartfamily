@@ -99,15 +99,14 @@ object Finance {
 
     data class Anomaly(val category: String, val now: Double, val average: Double) { val pct get() = if (average > 0) ((now / average - 1) * 100).toInt() else 0 }
 
-    /** Categories at least 30% (and 200 ₪) above their 3-month average; month-to-date is scaled to a full month. */
+    /** Categories already at least 30% (and 200 ₪) above their 3-month average this month. */
     fun anomalies(entries: List<Entry>, today: LocalDate): List<Anomaly> {
         val ym = YearMonth.from(today)
         val avg = average(entries, ym)
-        val scale = ym.lengthOfMonth().toDouble() / today.dayOfMonth.coerceAtLeast(1)
+        // Spending is lumpy (fuel, a big shop), so month-to-date is NOT scaled up: only what was really spent already counts.
         return byCategory(entries, ym).mapNotNull { (k, v) ->
             val a = avg[k] ?: return@mapNotNull null
-            val projected = if (today.dayOfMonth >= 10) v * scale.coerceAtMost(3.0) else v
-            if (a >= 100 && projected > a * 1.3 && projected - a >= 200) Anomaly(k, projected, a) else null
+            if (a >= 100 && v > a * 1.3 && v - a >= 200) Anomaly(k, v, a) else null
         }.sortedByDescending { it.pct }
     }
 
@@ -117,7 +116,10 @@ object Finance {
         val sofar = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) == ym }.sumOf { it.amount }
         val fixed = entries.filter { !it.income && it.monthly && !YearMonth.from(it.date).isAfter(ym) }.sumOf { it.amount }
         val pace = sofar / today.dayOfMonth.coerceAtLeast(1) * ym.lengthOfMonth()
-        val variable = if (today.dayOfMonth < 5) maxOf(sofar, average(entries, ym).values.sum() - fixed) else pace
+        // blend today's pace with the 3-month habit: early in the month the habit weighs more (lumpy spending)
+        val habit = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) in (1..3).map { ym.minusMonths(it.toLong()) } }.sumOf { it.amount } / 3
+        val w = today.dayOfMonth.toDouble() / ym.lengthOfMonth()
+        val variable = if (habit <= 0) pace else maxOf(sofar, w * pace + (1 - w) * habit)
         return variable + fixed + fixedStillToCome + plannedThisMonth
     }
 

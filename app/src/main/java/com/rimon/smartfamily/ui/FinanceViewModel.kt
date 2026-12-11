@@ -33,7 +33,7 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 4)
     val messages = _messages.asSharedFlow()
-    val zone: ZoneId = ZoneId.of("Asia/Jerusalem")
+    val zone: ZoneId = ZoneId.systemDefault()
 
     private fun launchSafe(block: suspend () -> Unit) = viewModelScope.launch {
         try { block() } catch (e: Exception) { _messages.tryEmit(UiMessage.Text(e.message ?: e.javaClass.simpleName)) }
@@ -139,7 +139,8 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Bank of Israel rate (+1.5 = prime) and the CPI (Central Bureau of Statistics). Kept for a day; can be typed by hand. */
     fun refreshRates(force: Boolean = false) = viewModelScope.launch {
-        if (!force && now() - ratesAt.value < 12 * 3_600_000L) return@launch
+        val wait = if (prefs.getString("rates_err", "").isNullOrBlank()) 12 * 3_600_000L else 30 * 60_000L
+        if (!force && now() - ratesAt.value < wait) { ratesError.value = prefs.getString("rates_err", "").orEmpty(); return@launch }
         var err = ""
         withContext(Dispatchers.IO) {
             runCatching {
@@ -159,15 +160,16 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
         }
         ratesError.value = err.trim()
         ratesAt.value = now()
-        prefs.edit().putFloat("prime", (prime.value ?: -1.0).toFloat()).putFloat("cpi", (cpi.value ?: -1.0).toFloat()).putLong("rates_at", ratesAt.value).apply()
+        prefs.edit().putFloat("prime", (prime.value ?: -1.0).toFloat()).putFloat("cpi", (cpi.value ?: -1.0).toFloat()).putLong("rates_at", ratesAt.value).putString("rates_err", ratesError.value).apply()
     }
-    fun setPrime(v: Double) { prime.value = v; prefs.edit().putFloat("prime", v.toFloat()).apply() }
+    fun setPrime(v: Double) { prime.value = v; ratesError.value = ""; prefs.edit().putFloat("prime", v.toFloat()).putString("rates_err", "").apply() }
     fun setCpi(v: Double) { cpi.value = v; prefs.edit().putFloat("cpi", v.toFloat()).apply() }
 
     private fun get(url: String): String {
         val con = URL(url).openConnection() as HttpURLConnection
         con.connectTimeout = 10_000; con.readTimeout = 15_000
-        con.setRequestProperty("User-Agent", "SmartFamily")
+        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) SmartFamily")
+        con.setRequestProperty("Accept", "text/csv, application/json, */*")
         return con.inputStream.bufferedReader().use { it.readText() }.also { con.disconnect() }
     }
 }

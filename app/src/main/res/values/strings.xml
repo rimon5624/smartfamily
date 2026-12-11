@@ -2052,6 +2052,7 @@
     <string name="mg_prepay_amount">Amount to repay (₪)</string>
     <string name="mg_prepay_note">An estimate before early-repayment fees; the bank\'s quote decides.</string>
     <string name="mg_prime">Prime: %1$s</string>
+    <string name="mg_prime_missing">Prime is not known yet — tap to type it (the Bank of Israel rate + 1.5%)</string>
     <string name="mg_prime_edit">Prime (%)</string>
     <string name="mg_rate">Yearly rate (%)</string>
     <string name="mg_rates">Rates</string>

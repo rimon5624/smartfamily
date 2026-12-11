@@ -15,7 +15,7 @@ import java.time.ZoneId
  *  - an expected salary has not arrived 2 days after its pay day.
  */
 object FinanceReminders {
-    private val zone: ZoneId = ZoneId.of("Asia/Jerusalem")
+    private val zone: ZoneId = ZoneId.systemDefault()
 
     suspend fun check(c: Context, k: AppContainer) {
         val s = k.settings.current()

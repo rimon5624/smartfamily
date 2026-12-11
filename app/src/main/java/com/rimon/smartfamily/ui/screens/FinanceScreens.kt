@@ -82,7 +82,8 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
-private fun ils(v: Double) = "₪" + String.format(Locale.US, "%,.0f", v)
+/** Money with its sign kept on the left in Hebrew too (LTR isolate). */
+private fun ils(v: Double) = "\u2066" + (if (v < 0) "−" else "") + "₪" + String.format(Locale.US, "%,.0f", kotlin.math.abs(v)) + "\u2069"
 private fun parseNum(s: String) = s.replace(",", "").trim().toDoubleOrNull()
 
 /** 2.6 money tools: analysis · planned expenses · incomes & maaser · cards & rules · mortgage. */
@@ -313,7 +314,7 @@ private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, incomes: List<Inco
         val d = runCatching { LocalDate.parse(b.nextDate) }.getOrNull()
         if (d != null && YearMonth.from(d) == ym) rows += Flow(d.dayOfMonth, "🧾 " + b.title, b.amount, false)
     }
-    CardSpend.cycles(ym.atDay(1)).forEach { cy -> if (YearMonth.from(cy.billing) == ym) rows += Flow(cy.billing.dayOfMonth, "💳 " + cy.card.name.ifBlank { "…" + cy.card.last4 }, cy.statement?.amount ?: cy.sum, false) }
+    CardSpend.cycles(ym.atDay(1)).forEach { cy -> if (YearMonth.from(cy.billing) == ym && (cy.statement?.amount ?: cy.sum) > 0) rows += Flow(cy.billing.dayOfMonth, "💳 " + cy.card.name.ifBlank { "…" + cy.card.last4 }, cy.statement?.amount ?: cy.sum, false) }
     if (tracks.isNotEmpty()) {
         val pay = tracks.filter { it.deletedAt == null }.sumOf { Finance.payment(vm.current(it)) }
         if (pay > 0) rows += Flow(tracks.first().payDay.coerceIn(1, ym.lengthOfMonth()), "🏠 " + stringResource(R.string.mg_bill_title), pay, false)
@@ -327,7 +328,7 @@ private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, incomes: List<Inco
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${r.day}/${ym.monthValue}", Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
                 Text(r.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Text((if (r.inflow) "+" else "−") + ils(r.amount), color = if (r.inflow) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                Text("\u2066" + (if (r.inflow) "+" else "−") + ils(r.amount) + "\u2069", color = if (r.inflow) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -359,7 +360,7 @@ private fun PlannedSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() ->
         if (top.isEmpty()) item { Text(stringResource(R.string.pl_empty), Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(top, key = { it.id }) { p ->
             val kids = parts[p.id].orEmpty()
-            val estimate = if (kids.isNotEmpty()) kids.sumOf { it.estimate } else p.estimate
+            val estimate = maxOf(p.estimate, kids.sumOf { it.estimate })
             val target = runCatching { YearMonth.parse(p.targetMonth) }.getOrNull()
             Card(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = p }.testTag("pl_item")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -486,6 +487,8 @@ private fun MortgageSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -
             Card(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = t }.testTag("mg_track")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(t.name.ifBlank { stringResource(kindLabel(t.kind)) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (t.kind == "PRIME" && prime == null) Text("⚠️ " + stringResource(R.string.mg_prime_missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clickable(enabled = !viewer.isChild) { editRate = "prime" })
                     Text(stringResource(kindLabel(t.kind)) + " · " + "%.2f%%".format(c.yearlyRate) + " · " + stringResource(R.string.mg_months_left, c.months) +
                         " · " + stringResource(if (t.method == "EQUAL_PRINCIPAL") R.string.mg_equal_principal else R.string.mg_spitzer), style = MaterialTheme.typography.bodySmall)
                     KeyValue(stringResource(R.string.mg_payment), ils(Finance.payment(c)), strong = true)
@@ -622,7 +625,7 @@ private fun IncomeSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -> 
             Card(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = i }.testTag("in_item")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(i.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(listOfNotNull(names[i.earner], stringResource(R.string.in_payday, i.payDay), if (i.gross > 0) stringResource(R.string.in_gross, ils(i.gross)) else null).joinToString(" · "),
+                    Text(listOfNotNull(names[i.earner], stringResource(R.string.in_payday, i.payDay), if (i.gross > 0) stringResource(R.string.in_gross, ils(i.gross)) else null).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall)
                     KeyValue(stringResource(R.string.in_expected), ils(i.expectedNet), strong = true)
                     Text(when { got > 0 -> "✓ " + stringResource(R.string.in_arrived, ils(got)); late -> "⚠️ " + stringResource(R.string.in_late); else -> stringResource(R.string.in_waiting, i.payDay) },

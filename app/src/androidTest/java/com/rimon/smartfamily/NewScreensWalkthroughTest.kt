@@ -140,9 +140,9 @@ class NewScreensWalkthroughTest {
             // 2.6: money tools with sample data (written by me, not real figures)
             runBlocking {
                 val me = c.settings.current().userId
-                val z = java.time.ZoneId.of("Asia/Jerusalem")
+                val z = java.time.ZoneId.systemDefault()
                 val today = java.time.LocalDate.now(z)
-                fun at(m: Long, d: Int) = today.minusMonths(m).withDayOfMonth(d.coerceAtMost(today.minusMonths(m).lengthOfMonth())).atStartOfDay(z).toInstant().toEpochMilli()
+                fun at(m: Long, d: Int) = today.minusMonths(m).withDayOfMonth(d.coerceAtMost(today.minusMonths(m).lengthOfMonth())).atTime(12, 0).atZone(z).toInstant().toEpochMilli()
                 if (c.db.budgetEntrys().allForFamily(fam).none { it.id.startsWith("t26-") }) {
                     val rows = mutableListOf<com.rimon.smartfamily.data.db.BudgetEntryEntity>()
                     for (m in 0L..3L) {
