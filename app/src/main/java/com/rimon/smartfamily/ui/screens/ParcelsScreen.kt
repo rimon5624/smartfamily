@@ -79,6 +79,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,6 +151,9 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
+    var showRejected by remember { mutableStateOf(false) }
+    val rejected by vm.rejected.collectAsState()
+    LaunchedEffect(Unit) { vm.loadRejected() }
     var remSettings by remember { mutableStateOf(false) }
     var reminding by remember { mutableStateOf<ShownParcel?>(null) }
     var remTick by remember { mutableIntStateOf(0) }
@@ -231,6 +235,10 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
                 }
             }
             if (showDone) items(done.take(30), key = { it.e.id }) { p -> DoneRow(p, ::name, onReopen = { vm.reopen(p.e) }, onDelete = { vm.delete(p.e) }) }
+            // 2.6: what was turned away — never lost by one wrong tap
+            if (rejected.isNotEmpty()) item {
+                TextButton(onClick = { showRejected = true }, modifier = Modifier.testTag("pc_rejected")) { Text("🗂 " + stringResource(R.string.rj_title, rejected.size)) }
+            }
         }
     }
 
@@ -238,6 +246,14 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
         vm.saveManual(viewer.familyId, editing?.e, d); adding = false; editing = null
     }
     if (pasting) PasteDialog(vm, viewer.familyId, onDismiss = { pasting = false; vm.clearPaste() })
+    if (showRejected) RejectedListDialog(
+        rejected.filter { it.familyId.isBlank() || it.familyId == viewer.familyId }.map { r ->
+            RejectedRow(r.id, r.details.store.ifBlank { r.details.place }.ifBlank { r.text.take(60) }, listOf(sourceName(r.source), r.sender).filter { it.isNotBlank() }.joinToString(" · "),
+                r.text, r.sender, r.rejectedAt ?: r.at)
+        },
+        onRestore = { id -> rejected.firstOrNull { it.id == id }?.let { vm.restore(it) } },
+        onForget = { id -> rejected.firstOrNull { it.id == id }?.let { vm.forget(it) } },
+        onClear = { vm.clearRejected() }, onDismiss = { showRejected = false })
     if (remSettings) ParcelReminderSettingsDialog { remSettings = false }
     reminding?.let { p ->
         RemindDialog(ParcelReminders.remindAt(context, p.e.id), onSet = { at -> ParcelReminders.setRemind(context, p.e.id, at); remTick++; reminding = null }, onDismiss = { reminding = null })

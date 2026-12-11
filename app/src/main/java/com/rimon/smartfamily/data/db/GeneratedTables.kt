@@ -693,6 +693,67 @@ data class ParcelEntity(
     @Transient val dirty: Boolean = true,
 )
 
+@Serializable
+@Entity(tableName = "planned_expenses", indices = [Index("familyId"), Index("parentId")])
+data class PlannedExpenseEntity(
+    @PrimaryKey val id: String,
+    @SerialName("family_id") val familyId: String,
+    val title: String,
+    val category: String = "home",
+    val estimate: Double = 0.0,
+    @SerialName("target_month") val targetMonth: String = "",
+    val priority: String = "WANT",
+    val saved: Double = 0.0,
+    val status: String = "PLANNED",
+    val actual: Double = 0.0,
+    @SerialName("done_at") val doneAt: Long? = null,
+    @SerialName("parent_id") val parentId: String = "",
+    val note: String = "",
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+    @Transient val dirty: Boolean = true,
+)
+
+@Serializable
+@Entity(tableName = "mortgage_tracks", indices = [Index("familyId")])
+data class MortgageTrackEntity(
+    @PrimaryKey val id: String,
+    @SerialName("family_id") val familyId: String,
+    val name: String,
+    val kind: String = "FIXED",
+    val balance: Double = 0.0,
+    @SerialName("balance_date") val balanceDate: String = "",
+    val rate: Double = 0.0,
+    @SerialName("months_left") val monthsLeft: Int = 0,
+    val method: String = "SPITZER",
+    @SerialName("pay_day") val payDay: Int = 1,
+    @SerialName("cpi_base") val cpiBase: Double = 0.0,
+    val note: String = "",
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+    @Transient val dirty: Boolean = true,
+)
+
+@Serializable
+@Entity(tableName = "income_sources", indices = [Index("familyId")])
+data class IncomeSourceEntity(
+    @PrimaryKey val id: String,
+    @SerialName("family_id") val familyId: String,
+    val title: String,
+    val earner: String = "",
+    val kind: String = "SALARY",
+    @SerialName("expected_net") val expectedNet: Double = 0.0,
+    val gross: Double = 0.0,
+    @SerialName("pay_day") val payDay: Int = 10,
+    val active: Boolean = true,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+    @Transient val dirty: Boolean = true,
+)
+
 // Base DAOs: the feature DAOs in FeatureDaos.kt extend these and add their own queries.
 
 interface ChoreDaoBase {
@@ -1200,4 +1261,43 @@ interface ParcelDaoBase {
     @Query("SELECT * FROM parcels WHERE dirty = 1") suspend fun dirty(): List<ParcelEntity>
     @Query("UPDATE parcels SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
     @Query("DELETE FROM parcels") suspend fun clear()
+}
+
+interface PlannedExpenseDaoBase {
+    @Query("SELECT * FROM planned_expenses WHERE familyId = :familyId AND deletedAt IS NULL")
+    fun observeForFamily(familyId: String): Flow<List<PlannedExpenseEntity>>
+    @Query("SELECT * FROM planned_expenses WHERE id = :id") suspend fun get(id: String): PlannedExpenseEntity?
+    @Query("SELECT * FROM planned_expenses WHERE id = :id") fun observeOne(id: String): Flow<PlannedExpenseEntity?>
+    @Upsert suspend fun upsert(item: PlannedExpenseEntity)
+    @Upsert suspend fun upsertAll(items: List<PlannedExpenseEntity>)
+    @Query("SELECT * FROM planned_expenses") suspend fun all(): List<PlannedExpenseEntity>
+    @Query("SELECT * FROM planned_expenses WHERE dirty = 1") suspend fun dirty(): List<PlannedExpenseEntity>
+    @Query("UPDATE planned_expenses SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
+    @Query("DELETE FROM planned_expenses") suspend fun clear()
+}
+
+interface MortgageTrackDaoBase {
+    @Query("SELECT * FROM mortgage_tracks WHERE familyId = :familyId AND deletedAt IS NULL")
+    fun observeForFamily(familyId: String): Flow<List<MortgageTrackEntity>>
+    @Query("SELECT * FROM mortgage_tracks WHERE id = :id") suspend fun get(id: String): MortgageTrackEntity?
+    @Query("SELECT * FROM mortgage_tracks WHERE id = :id") fun observeOne(id: String): Flow<MortgageTrackEntity?>
+    @Upsert suspend fun upsert(item: MortgageTrackEntity)
+    @Upsert suspend fun upsertAll(items: List<MortgageTrackEntity>)
+    @Query("SELECT * FROM mortgage_tracks") suspend fun all(): List<MortgageTrackEntity>
+    @Query("SELECT * FROM mortgage_tracks WHERE dirty = 1") suspend fun dirty(): List<MortgageTrackEntity>
+    @Query("UPDATE mortgage_tracks SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
+    @Query("DELETE FROM mortgage_tracks") suspend fun clear()
+}
+
+interface IncomeSourceDaoBase {
+    @Query("SELECT * FROM income_sources WHERE familyId = :familyId AND deletedAt IS NULL")
+    fun observeForFamily(familyId: String): Flow<List<IncomeSourceEntity>>
+    @Query("SELECT * FROM income_sources WHERE id = :id") suspend fun get(id: String): IncomeSourceEntity?
+    @Query("SELECT * FROM income_sources WHERE id = :id") fun observeOne(id: String): Flow<IncomeSourceEntity?>
+    @Upsert suspend fun upsert(item: IncomeSourceEntity)
+    @Upsert suspend fun upsertAll(items: List<IncomeSourceEntity>)
+    @Query("SELECT * FROM income_sources") suspend fun all(): List<IncomeSourceEntity>
+    @Query("SELECT * FROM income_sources WHERE dirty = 1") suspend fun dirty(): List<IncomeSourceEntity>
+    @Query("UPDATE income_sources SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
+    @Query("DELETE FROM income_sources") suspend fun clear()
 }

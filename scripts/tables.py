@@ -396,6 +396,44 @@ TABLES = [
         ("collectedAt", "Long?", "null"),
         ("createdBy", "String", None),
     ], indices=["dedupKey"]),
+    # ---------- 2.6: money — planned one-off expenses, mortgage tracks, expected incomes ----------
+    dict(name="planned_expenses", entity="PlannedExpenseEntity", version=12, policy="adults", fields=[
+        ("title", "String", None),
+        ("category", "String", '"home"'),
+        ("estimate", "Double", "0.0"),
+        ("targetMonth", "String", '""'),         # yyyy-MM, "" = no date yet
+        ("priority", "String", '"WANT"'),        # MUST, WANT, DREAM
+        ("saved", "Double", "0.0"),              # put aside so far
+        ("status", "String", '"PLANNED"'),       # PLANNED, DONE, CANCELLED
+        ("actual", "Double", "0.0"),
+        ("doneAt", "Long?", "null"),
+        ("parentId", "String", '""'),            # a part of a bigger plan (renovation → materials, contractor…)
+        ("note", "String", '""'),
+        ("createdBy", "String", None),
+    ], indices=["parentId"]),
+    dict(name="mortgage_tracks", entity="MortgageTrackEntity", version=12, policy="adults", fields=[
+        ("name", "String", None),
+        ("kind", "String", '"FIXED"'),           # PRIME, FIXED, FIXED_CPI, VARIABLE, VARIABLE_CPI
+        ("balance", "Double", "0.0"),            # principal left on balanceDate
+        ("balanceDate", "String", '""'),         # yyyy-MM-dd
+        ("rate", "Double", "0.0"),               # yearly %; for PRIME: the margin over prime (may be negative)
+        ("monthsLeft", "Int", "0"),              # payments left on balanceDate
+        ("method", "String", '"SPITZER"'),       # SPITZER (equal payments) or EQUAL_PRINCIPAL
+        ("payDay", "Int", "1"),
+        ("cpiBase", "Double", "0.0"),            # CPI value at balanceDate (CPI-linked tracks)
+        ("note", "String", '""'),
+        ("createdBy", "String", None),
+    ], indices=[]),
+    dict(name="income_sources", entity="IncomeSourceEntity", version=12, policy="adults", fields=[
+        ("title", "String", None),               # "Salary – Evyatar"
+        ("earner", "String", '""'),              # member user id, or ""
+        ("kind", "String", '"SALARY"'),          # SALARY, ALLOWANCE, RENT, OTHER
+        ("expectedNet", "Double", "0.0"),
+        ("gross", "Double", "0.0"),
+        ("payDay", "Int", "10"),
+        ("active", "Boolean", "true"),
+        ("createdBy", "String", None),
+    ], indices=[]),
 ]
 
 # What another family can be given access to (0.9). table -> (module key or SQL expression, item column or None).
@@ -413,7 +451,7 @@ SHARE = {
     "budget_entries": ("'budget'", None), "budget_limits": ("'budget'", None),
     "home_entries": ("case when section = 'KNOWLEDGE' then 'knowledge' else 'home_book' end", "id"),
     "polls": ("'polls'", "id"), "poll_votes": ("'polls'", "poll_id"),
-    "recurring_payments": ("'budget'", None), "pocket_entries": ("'budget'", None), "goals": ("'budget'", "id"), "split_expenses": ("'budget'", "id"),
+    "recurring_payments": ("'budget'", None), "planned_expenses": ("'budget'", "id"), "mortgage_tracks": ("'budget'", None), "income_sources": ("'budget'", None), "pocket_entries": ("'budget'", None), "goals": ("'budget'", "id"), "split_expenses": ("'budget'", "id"),
     "growth_entries": ("'chores'", None), "repairs": ("'home_book'", "id"), "meter_readings": ("'home_book'", None),
     "kit_items": ("'travel'", None), "routine_steps": ("'chores'", None), "routine_checks": ("'chores'", None), "tree_people": ("'calendar'", None),
 }

@@ -164,7 +164,7 @@ fun RemindDialog(current: Long?, onSet: (Long?) -> Unit, onDismiss: () -> Unit) 
  * each one can only be opened through the safety screen.
  */
 @Composable
-fun OriginalMessageDialog(text: String, sender: String?, onSafeOpen: (String) -> Unit, onDismiss: () -> Unit, onSample: (() -> Unit)? = null) {
+fun OriginalMessageDialog(text: String, sender: String?, onSafeOpen: (String) -> Unit, onDismiss: () -> Unit, onSample: (() -> Unit)? = null, showLinks: Boolean = true) {
     val links = remember(text) { ParcelParser.urlRegex.findAll(text).map { it.value.trimEnd('.', ',', ')', '!', '?') }.filter { it.contains('.') }.distinct().toList() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val shown = remember(text, muted) {
@@ -187,7 +187,7 @@ fun OriginalMessageDialog(text: String, sender: String?, onSafeOpen: (String) ->
                     Text(shown, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)).padding(12.dp).testTag("pc_original_text"))
                 }
-                if (links.isNotEmpty()) {
+                if (showLinks && links.isNotEmpty()) {
                     Text(stringResource(R.string.pc_original_links), style = MaterialTheme.typography.bodySmall, color = muted)
                     links.forEach { l ->
                         OutlinedButton(onClick = { onSafeOpen(l) }, modifier = Modifier.fillMaxWidth()) {

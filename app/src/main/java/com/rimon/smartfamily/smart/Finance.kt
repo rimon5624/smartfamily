@@ -1,0 +1,172 @@
+package com.rimon.smartfamily.smart
+
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+import kotlin.math.pow
+
+/**
+ * 2.6 money math — pure Kotlin (no Android), unit-tested:
+ * mortgage payments and schedules, prepayment, month totals, averages, anomalies, forecast, subscription detection,
+ * planned-expense savings, maaser.
+ */
+object Finance {
+
+    // ------------------------------------------------------------------ mortgage
+    data class Track(val name: String, val balance: Double, val yearlyRate: Double, val months: Int, val equalPrincipal: Boolean = false)
+    data class Row(val month: Int, val payment: Double, val interest: Double, val principal: Double, val balanceAfter: Double)
+
+    /** Monthly payment now (Spitzer = equal payments; equal principal = first payment). */
+    fun payment(t: Track): Double {
+        if (t.months <= 0 || t.balance <= 0) return 0.0
+        val r = t.yearlyRate / 100.0 / 12.0
+        return if (t.equalPrincipal) t.balance / t.months + t.balance * r
+        else if (abs(r) < 1e-12) t.balance / t.months
+        else t.balance * r / (1 - (1 + r).pow(-t.months))
+    }
+
+    fun schedule(t: Track): List<Row> {
+        val out = ArrayList<Row>(t.months.coerceAtLeast(0))
+        var bal = t.balance
+        val r = t.yearlyRate / 100.0 / 12.0
+        val fixed = payment(t)
+        val principalEach = if (t.months > 0) t.balance / t.months else 0.0
+        for (m in 1..t.months) {
+            if (bal <= 0.005) break
+            val interest = bal * r
+            val principal = (if (t.equalPrincipal) principalEach else fixed - interest).coerceAtMost(bal)
+            bal -= principal
+            out += Row(m, principal + interest, interest, principal, bal.coerceAtLeast(0.0))
+        }
+        return out
+    }
+
+    fun interestLeft(t: Track): Double = schedule(t).sumOf { it.interest }
+
+    data class Prepay(val newPayment: Double, val newMonths: Int, val interestSaved: Double)
+
+    /** Prepaying [amount] now: either keep the term and lower the payment, or keep the payment and shorten the term. */
+    fun prepay(t: Track, amount: Double, shortenTerm: Boolean): Prepay {
+        val before = interestLeft(t)
+        val left = (t.balance - amount).coerceAtLeast(0.0)
+        if (left <= 0) return Prepay(0.0, 0, before)
+        if (!shortenTerm) {
+            val nt = t.copy(balance = left)
+            return Prepay(payment(nt), t.months, before - interestLeft(nt))
+        }
+        val pay = payment(t)
+        var n = 1
+        while (n < t.months && payment(t.copy(balance = left, months = n)) > pay) n++
+        val nt = t.copy(balance = left, months = n)
+        return Prepay(payment(nt), n, before - interestLeft(nt))
+    }
+
+    /** A CPI-linked balance moves with the index: balance × (cpi now / cpi when the balance was written). */
+    fun cpiAdjusted(balance: Double, cpiBase: Double, cpiNow: Double): Double =
+        if (cpiBase > 0 && cpiNow > 0) balance * cpiNow / cpiBase else balance
+
+    /** Months between the balance date and today (payments already made since then). */
+    fun monthsSince(from: LocalDate, today: LocalDate): Int =
+        ((today.year - from.year) * 12 + (today.monthValue - from.monthValue)).coerceAtLeast(0)
+
+    /** Rolls a track forward from its balance date to today (payments made in between). */
+    fun rollForward(t: Track, paymentsMade: Int): Track {
+        if (paymentsMade <= 0) return t
+        val rows = schedule(t)
+        val last = rows.getOrNull(paymentsMade - 1) ?: return t.copy(balance = 0.0, months = 0)
+        return t.copy(balance = last.balanceAfter, months = (t.months - paymentsMade).coerceAtLeast(0))
+    }
+
+    // ------------------------------------------------------------------ budget analysis
+    data class Entry(val amount: Double, val category: String, val note: String, val date: LocalDate, val income: Boolean, val monthly: Boolean = false)
+
+    fun mainCat(k: String) = k.substringBefore('.')
+
+    /** Expenses of one month by main category; fixed monthly items count in every month. */
+    fun byCategory(entries: List<Entry>, ym: YearMonth): Map<String, Double> =
+        entries.filter { !it.income && (it.monthly && !YearMonth.from(it.date).isAfter(ym) || YearMonth.from(it.date) == ym) }
+            .groupBy { mainCat(it.category) }.mapValues { e -> e.value.sumOf { it.amount } }
+
+    fun total(entries: List<Entry>, ym: YearMonth, income: Boolean): Double =
+        entries.filter { it.income == income && (it.monthly && !YearMonth.from(it.date).isAfter(ym) || YearMonth.from(it.date) == ym) }.sumOf { it.amount }
+
+    /** Average by category over the [n] months before [ym]. */
+    fun average(entries: List<Entry>, ym: YearMonth, n: Int = 3): Map<String, Double> {
+        val sums = HashMap<String, Double>()
+        for (i in 1..n) byCategory(entries, ym.minusMonths(i.toLong())).forEach { (k, v) -> sums[k] = (sums[k] ?: 0.0) + v }
+        return sums.mapValues { it.value / n }
+    }
+
+    data class Anomaly(val category: String, val now: Double, val average: Double) { val pct get() = if (average > 0) ((now / average - 1) * 100).toInt() else 0 }
+
+    /** Categories at least 30% (and 200 ₪) above their 3-month average; month-to-date is scaled to a full month. */
+    fun anomalies(entries: List<Entry>, today: LocalDate): List<Anomaly> {
+        val ym = YearMonth.from(today)
+        val avg = average(entries, ym)
+        val scale = ym.lengthOfMonth().toDouble() / today.dayOfMonth.coerceAtLeast(1)
+        return byCategory(entries, ym).mapNotNull { (k, v) ->
+            val a = avg[k] ?: return@mapNotNull null
+            val projected = if (today.dayOfMonth >= 10) v * scale.coerceAtMost(3.0) else v
+            if (a >= 100 && projected > a * 1.3 && projected - a >= 200) Anomaly(k, projected, a) else null
+        }.sortedByDescending { it.pct }
+    }
+
+    /** End-of-month expense forecast: variable spending at today's pace + fixed items still to come + planned one-offs. */
+    fun forecast(entries: List<Entry>, today: LocalDate, fixedStillToCome: Double, plannedThisMonth: Double): Double {
+        val ym = YearMonth.from(today)
+        val sofar = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) == ym }.sumOf { it.amount }
+        val fixed = entries.filter { !it.income && it.monthly && !YearMonth.from(it.date).isAfter(ym) }.sumOf { it.amount }
+        val pace = sofar / today.dayOfMonth.coerceAtLeast(1) * ym.lengthOfMonth()
+        val variable = if (today.dayOfMonth < 5) maxOf(sofar, average(entries, ym).values.sum() - fixed) else pace
+        return variable + fixed + fixedStillToCome + plannedThisMonth
+    }
+
+    data class TopMerchant(val name: String, val total: Double, val count: Int)
+    fun topMerchants(entries: List<Entry>, ym: YearMonth, n: Int = 5): List<TopMerchant> =
+        entries.filter { !it.income && YearMonth.from(it.date) == ym && it.note.isNotBlank() }
+            .groupBy { it.note.substringBefore(" · ").trim() }.map { (k, v) -> TopMerchant(k, v.sumOf { it.amount }, v.size) }
+            .sortedByDescending { it.total }.take(n)
+
+    data class Subscription(val merchant: String, val amount: Double, val months: Int)
+
+    /** The same business charged in at least 3 of the last 4 months with a similar amount (±15%) → probably a subscription. */
+    fun subscriptions(entries: List<Entry>, today: LocalDate, known: Collection<String>): List<Subscription> {
+        val ym = YearMonth.from(today)
+        val months = (0..3).map { ym.minusMonths(it.toLong()) }
+        val knownLow = known.map { it.lowercase().trim() }
+        return entries.filter { !it.income && !it.monthly && it.note.isNotBlank() && YearMonth.from(it.date) in months }
+            .groupBy { it.note.substringBefore(" · ").trim().lowercase() }
+            .mapNotNull { (k, v) ->
+                if (knownLow.any { it.isNotBlank() && (k.contains(it) || it.contains(k)) }) return@mapNotNull null
+                val perMonth = v.groupBy { YearMonth.from(it.date) }.mapValues { e -> e.value.sumOf { it.amount } }
+                if (perMonth.size < 3) return@mapNotNull null
+                val avg = perMonth.values.average()
+                if (perMonth.values.all { abs(it - avg) <= avg * 0.15 }) Subscription(v.first().note.substringBefore(" · ").trim(), avg, perMonth.size) else null
+            }.sortedByDescending { it.amount }
+    }
+
+    fun savingsRate(income: Double, expense: Double): Int = if (income > 0) (((income - expense) / income) * 100).toInt() else 0
+
+    // ------------------------------------------------------------------ planned one-off expenses
+    /** How much to put aside each month to reach [estimate] by [target] (null = no date). */
+    fun monthlySaving(estimate: Double, saved: Double, target: YearMonth?, today: LocalDate): Double? {
+        target ?: return null
+        val left = (estimate - saved).coerceAtLeast(0.0)
+        val months = ((target.year - today.year) * 12 + (target.monthValue - today.monthValue)).coerceAtLeast(0) + 1
+        return left / months
+    }
+
+    // ------------------------------------------------------------------ maaser
+    /** 10% of net income minus donations given = what is still open (negative = given ahead). */
+    fun maaserOpen(income: Double, donations: Double, percent: Double = 10.0): Double = income * percent / 100.0 - donations
+
+    // ------------------------------------------------------------------ card billing cycles
+    /** The cycle that ends on the next billing day: (start inclusive, billing date). */
+    fun cycle(today: LocalDate, billingDay: Int): Pair<LocalDate, LocalDate> {
+        fun dayIn(ym: YearMonth) = ym.atDay(billingDay.coerceIn(1, ym.lengthOfMonth()))
+        val thisMonth = dayIn(YearMonth.from(today))
+        val next = if (today.isAfter(thisMonth)) dayIn(YearMonth.from(today).plusMonths(1)) else thisMonth
+        val prev = dayIn(YearMonth.from(next).minusMonths(1))
+        return prev.plusDays(1) to next
+    }
+}

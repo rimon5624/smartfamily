@@ -137,6 +137,54 @@ class NewScreensWalkthroughTest {
                 com.rimon.smartfamily.smart.CardSpend.offer(ctx, "ישראכרט: אושרה עסקה בכרטיס המסתיים ב-1234 בסך 45.90 ש\"ח בשופרסל דיל קרית מלאכי.", "Isracard", System.currentTimeMillis())
             }
             go("budget"); Thread.sleep(1200); shot("24_budget_card_charges")
+            // 2.6: money tools with sample data (written by me, not real figures)
+            runBlocking {
+                val me = c.settings.current().userId
+                val z = java.time.ZoneId.of("Asia/Jerusalem")
+                val today = java.time.LocalDate.now(z)
+                fun at(m: Long, d: Int) = today.minusMonths(m).withDayOfMonth(d.coerceAtMost(today.minusMonths(m).lengthOfMonth())).atStartOfDay(z).toInstant().toEpochMilli()
+                if (c.db.budgetEntrys().allForFamily(fam).none { it.id.startsWith("t26-") }) {
+                    val rows = mutableListOf<com.rimon.smartfamily.data.db.BudgetEntryEntity>()
+                    for (m in 0L..3L) {
+                        fun e(id: String, a: Double, cat: String, note: String, d: Int, kind: String = "EXPENSE") =
+                            com.rimon.smartfamily.data.db.BudgetEntryEntity(id = "t26-$m-$id", familyId = fam, kind = kind, amount = a, category = cat, note = note, date = at(m, d), createdBy = me, payer = me)
+                        rows += e("sal", 14200.0, "salary", "משכורת – אביתר", 1, "INCOME")
+                        rows += e("sup", if (m == 0L) 2900.0 else 1900.0, "food.super", "שופרסל", 2)
+                        rows += e("rest", 380.0, "food.restaurant", "ארומה", 3)
+                        rows += e("fuel", 620.0, "car.fuel", "פז", 2)
+                        rows += e("nf", 54.9, "subscriptions.streaming", "Netflix", 1)
+                        rows += e("don", 300.0, "donations", "צדקה", 1)
+                    }
+                    rows.forEach { c.db.budgetEntrys().upsert(it) }
+                }
+                if (c.db.plannedExpenses().observeSorted(fam).first().isEmpty()) {
+                    val ym = java.time.YearMonth.from(today).plusMonths(6).toString()
+                    c.db.plannedExpenses().upsert(com.rimon.smartfamily.data.db.PlannedExpenseEntity(id = "pl-1", familyId = fam, title = "שיפוץ מטבח", category = "home.renovation", estimate = 45000.0, targetMonth = ym, priority = "MUST", saved = 12000.0, createdBy = me))
+                    c.db.plannedExpenses().upsert(com.rimon.smartfamily.data.db.PlannedExpenseEntity(id = "pl-2", familyId = fam, title = "תאורה לסלון", category = "home.lighting", estimate = 3500.0, targetMonth = ym, parentId = "pl-1", createdBy = me))
+                    c.db.plannedExpenses().upsert(com.rimon.smartfamily.data.db.PlannedExpenseEntity(id = "pl-3", familyId = fam, title = "טיפול 60,000 לרכב", category = "car.garage", estimate = 1800.0, targetMonth = java.time.YearMonth.from(today).plusMonths(2).toString(), priority = "WANT", createdBy = me))
+                }
+                if (c.db.mortgageTracks().observeSorted(fam).first().isEmpty()) {
+                    c.db.mortgageTracks().upsert(com.rimon.smartfamily.data.db.MortgageTrackEntity(id = "mg-1", familyId = fam, name = "פריים", kind = "PRIME", balance = 420000.0, balanceDate = today.toString(), rate = -0.5, monthsLeft = 240, createdBy = me))
+                    c.db.mortgageTracks().upsert(com.rimon.smartfamily.data.db.MortgageTrackEntity(id = "mg-2", familyId = fam, name = "קבועה לא צמודה", kind = "FIXED", balance = 380000.0, balanceDate = today.toString(), rate = 4.6, monthsLeft = 300, createdBy = me))
+                }
+                if (c.db.incomeSources().observeSorted(fam).first().isEmpty())
+                    c.db.incomeSources().upsert(com.rimon.smartfamily.data.db.IncomeSourceEntity(id = "in-1", familyId = fam, title = "משכורת – אביתר", earner = me, expectedNet = 14200.0, payDay = 1, createdBy = me))
+                val ctx = target.applicationContext
+                com.rimon.smartfamily.smart.CardSpend.saveCards(ctx, listOf(com.rimon.smartfamily.smart.CardInfo("1234", "ישראכרט – אביתר", 10, 15000.0)))
+                com.rimon.smartfamily.smart.CardSpend.saveRules(ctx, listOf(com.rimon.smartfamily.smart.CardRule(merchant = "שופרסל", action = "AUTO", category = "food.super")))
+            }
+            go("finance/analysis"); runCatching { compose.waitUntil(8_000) { hasTag("fin_analysis") } }; shot("26_analysis")
+            runCatching { compose.onNodeWithTag("fin_analysis").performTouchInput { swipeUp(); swipeUp() } }; shot("27_analysis_more")
+            runCatching { compose.onNodeWithTag("fin_analysis").performTouchInput { swipeUp(); swipeUp(); swipeUp() } }; shot("28_analysis_cashflow")
+            go("finance/planned"); shot("29_planned")
+            go("finance/mortgage"); Thread.sleep(2500); shot("30_mortgage")
+            runCatching { compose.onNodeWithTag("fin_mortgage").performTouchInput { swipeUp(); swipeUp() } }
+            runCatching { compose.onNodeWithTag("mg_prepay_amount").performTextInput("100000") }; shot("31_mortgage_prepay")
+            go("finance/income"); shot("32_income")
+            go("finance/cards"); shot("33_cards")
+            go("budget"); Thread.sleep(800)
+            runCatching { compose.onAllNodesWithText(target.getString(R.string.cs_not_mine), substring = true).onFirst().performClick() }
+            shot("34_budget_after_reject")
             go("quickadd"); Thread.sleep(800)
             runCatching {
                 compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput("תוסיף חלב וביצים לרשימה ותזכיר לבדיקה מחר ב-8")

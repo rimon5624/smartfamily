@@ -70,6 +70,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_parcels" />
         </receiver>
         <receiver android:name=".parcels.ParcelActionReceiver" android:exported="false" />
+        <receiver android:name=".smart.CardSpendReceiver" android:exported="false" />
         <receiver android:name=".widget.TodayWidget" android:exported="false" android:label="@string/widget_today_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today" />

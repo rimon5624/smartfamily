@@ -26,6 +26,10 @@ interface ChoreCompletionDao : ChoreCompletionDaoBase {
 
     @Query("SELECT * FROM chore_completions WHERE familyId = :familyId AND deletedAt IS NULL AND approved = 0 ORDER BY doneAt")
     fun observePending(familyId: String): Flow<List<ChoreCompletionEntity>>
+
+    /** 2.6: "done" reports a parent rejected in the last 60 days (they can still be approved). */
+    @Query("SELECT * FROM chore_completions WHERE familyId = :familyId AND deletedAt IS NOT NULL AND deletedAt >= :since AND approved = 0 ORDER BY deletedAt DESC")
+    fun observeRejected(familyId: String, since: Long): Flow<List<ChoreCompletionEntity>>
 }
 
 data class PointsBalance(val userId: String, val total: Int)
@@ -203,12 +207,17 @@ interface TripItemDao : TripItemDaoBase {
 
 @Dao
 interface BudgetEntryDao : BudgetEntryDaoBase {
+    @Query("SELECT * FROM budget_entries WHERE familyId = :familyId AND deletedAt IS NULL")
+    suspend fun allForFamily(familyId: String): List<BudgetEntryEntity>
     @Query("SELECT * FROM budget_entries WHERE familyId = :familyId AND deletedAt IS NULL AND (monthly = 1 OR (date >= :from AND date < :to)) ORDER BY date DESC")
     fun observeMonth(familyId: String, from: Long, to: Long): Flow<List<BudgetEntryEntity>>
 }
 
 @Dao
-interface BudgetLimitDao : BudgetLimitDaoBase
+interface BudgetLimitDao : BudgetLimitDaoBase {
+    @Query("SELECT * FROM budget_limits WHERE familyId = :familyId AND deletedAt IS NULL")
+    suspend fun allForFamily(familyId: String): List<BudgetLimitEntity>
+}
 
 @Dao
 interface HomeEntryDao : HomeEntryDaoBase {
@@ -339,4 +348,25 @@ interface ParcelDao : ParcelDaoBase {
 
     @Query("SELECT COUNT(*) FROM parcels WHERE familyId = :familyId AND deletedAt IS NULL AND status != 'COLLECTED'")
     fun waitingCount(familyId: String): Flow<Int>
+}
+
+// ---------- 2.6 money ----------
+@Dao
+interface PlannedExpenseDao : PlannedExpenseDaoBase {
+    @Query("SELECT * FROM planned_expenses WHERE familyId = :familyId AND deletedAt IS NULL ORDER BY CASE status WHEN 'PLANNED' THEN 0 WHEN 'DONE' THEN 1 ELSE 2 END, targetMonth, title")
+    fun observeSorted(familyId: String): Flow<List<PlannedExpenseEntity>>
+}
+
+@Dao
+interface MortgageTrackDao : MortgageTrackDaoBase {
+    @Query("SELECT * FROM mortgage_tracks WHERE familyId = :familyId AND deletedAt IS NULL ORDER BY name")
+    fun observeSorted(familyId: String): Flow<List<MortgageTrackEntity>>
+}
+
+@Dao
+interface IncomeSourceDao : IncomeSourceDaoBase {
+    @Query("SELECT * FROM income_sources WHERE familyId = :familyId AND deletedAt IS NULL ORDER BY title")
+    fun observeSorted(familyId: String): Flow<List<IncomeSourceEntity>>
+    @Query("SELECT * FROM income_sources WHERE deletedAt IS NULL AND active = 1")
+    suspend fun allActive(): List<IncomeSourceEntity>
 }

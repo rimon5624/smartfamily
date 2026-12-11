@@ -30,7 +30,12 @@ enum class Hub(val key: String, @StringRes val title: Int, @StringRes val short:
     )),
     MONEY("money", R.string.hub_money, R.string.nav_money, listOf(
         HubSection("budget", R.string.sec_budget, setOf(AppModule.BUDGET)),
+        HubSection("analysis", R.string.sec_analysis, setOf(AppModule.BUDGET)),
         HubSection("bills", R.string.sec_bills, setOf(AppModule.BUDGET), tab = 0),
+        HubSection("planned", R.string.sec_planned, setOf(AppModule.BUDGET)),
+        HubSection("income", R.string.sec_income, setOf(AppModule.BUDGET)),
+        HubSection("cards", R.string.sec_cards, setOf(AppModule.BUDGET)),
+        HubSection("mortgage", R.string.sec_mortgage, setOf(AppModule.BUDGET)),
         HubSection("pocket", R.string.sec_pocket, setOf(AppModule.BUDGET, AppModule.KIDS), tab = 1),
         HubSection("goals", R.string.sec_goals, setOf(AppModule.BUDGET), tab = 2),
         HubSection("shared", R.string.sec_shared_costs, setOf(AppModule.BUDGET), tab = 3),
@@ -81,7 +86,7 @@ object NavItems {
         "shopping" -> "food" to "lists"; "inventory" -> "food" to "pantry"; "kitchen" -> "food" to when (route.substringAfter('/', "0")) { "1" -> "menu"; "2" -> "school"; else -> "recipes" }
         "calendar" -> "calendar" to "calendar"; "shabbat" -> "calendar" to "shabbat"; "travel" -> "calendar" to "trips"
         "chores" -> "tasks" to "chores"; "kids" -> "tasks" to "routines"
-        "budget" -> "money" to "budget"; "money" -> "money" to when (route.substringAfter('/', "0")) { "1" -> "pocket"; "2" -> "goals"; "3" -> "shared"; else -> "bills" }
+        "budget" -> "money" to "budget"; "finance" -> "money" to route.substringAfter('/', "analysis"); "money" -> "money" to when (route.substringAfter('/', "0")) { "1" -> "pocket"; "2" -> "goals"; "3" -> "shared"; else -> "bills" }
         "appliances" -> "home" to "appliances"; "parcels" -> "home" to "parcels"; "homebook" -> "home" to (if (route.endsWith("/1")) "knowledge" else "documents")
         "homex" -> "home" to when (route.substringAfter('/', "0")) { "1" -> "meters"; "2" -> "kits"; "3" -> "secrets"; else -> "repairs" }
         "family" -> if (route == "family") "family" to "tree" else null  // "family/{id}" is a family's settings page

@@ -154,10 +154,19 @@ class HomeLifeRepository(
         onLocalChange()
     }
 
+    fun observeRejectedCompletions(familyId: String) = db.choreCompletions().observeRejected(familyId, now() - 60L * 86_400_000L)
+
+    /** 2.6: a rejected report goes back to "waiting for approval". */
+    suspend fun restoreCompletion(id: String) {
+        val comp = db.choreCompletions().get(id) ?: return
+        db.choreCompletions().upsert(comp.copy(deletedAt = null, approved = false, updatedAt = now(), dirty = true))
+        onLocalChange()
+    }
+
     suspend fun approveCompletion(id: String, parentId: String) {
         val comp = db.choreCompletions().get(id) ?: return
         db.withTransaction {
-            db.choreCompletions().upsert(comp.copy(approved = true, approvedBy = parentId, updatedAt = now(), dirty = true))
+            db.choreCompletions().upsert(comp.copy(approved = true, approvedBy = parentId, deletedAt = null, updatedAt = now(), dirty = true))
             if (comp.points > 0) addPoints(comp.familyId, comp.doneBy, comp.points, comp.title)
         }
         onLocalChange()

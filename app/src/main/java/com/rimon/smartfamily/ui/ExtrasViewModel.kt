@@ -112,8 +112,8 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
         if (e.kind != "EXPENSE") return@launchSafe
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = e.date }
         val spent = repo.month(e.familyId, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH)).first()
-            .filter { it.kind == "EXPENSE" && it.category == e.category }.sumOf { it.amount }
-        val limit = repo.limits(e.familyId).first().firstOrNull { it.category == e.category }?.monthly ?: 0.0
+            .filter { it.kind == "EXPENSE" && com.rimon.smartfamily.ui.screens.mainCat(it.category) == com.rimon.smartfamily.ui.screens.mainCat(e.category) }.sumOf { it.amount }
+        val limit = repo.limits(e.familyId).first().firstOrNull { it.category == com.rimon.smartfamily.ui.screens.mainCat(e.category) }?.monthly ?: 0.0
         if (limit <= 0) return@launchSafe
         val pct = (spent / limit * 100).toInt()
         if (pct >= 100) _messages.tryEmit(UiMessage.Res(R.string.budget_over, "$pct"))

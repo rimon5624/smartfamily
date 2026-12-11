@@ -142,7 +142,12 @@ class HomeLifeViewModel(app: Application) : AndroidViewModel(app) {
         if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.chores().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
     }
     fun approve(id: String) = launchSafe { repo.approveCompletion(id, uid()) }
-    fun reject(id: String) = launchSafe { repo.rejectCompletion(id) }
+    fun reject(id: String) = launchSafe {
+        repo.rejectCompletion(id)
+        Undo.offer(com.rimon.smartfamily.R.string.undo_rejected) { repo.restoreCompletion(id) }
+    }
+    fun rejectedCompletions(familyId: String) = repo.observeRejectedCompletions(familyId)
+    fun restoreCompletion(id: String) = launchSafe { repo.restoreCompletion(id) }
 
     fun addTemplates(familyId: String, chosen: List<Pair<ChoreTemplate, String>>) = launchSafe {
         repo.addTemplates(familyId, uid(), chosen, city())

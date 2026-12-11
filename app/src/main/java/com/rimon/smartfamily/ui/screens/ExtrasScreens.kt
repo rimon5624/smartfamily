@@ -2,6 +2,8 @@
 
 package com.rimon.smartfamily.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.LaunchedEffect
@@ -120,7 +122,7 @@ private fun ScreenScaffold(title: String, help: Int, onBack: () -> Unit, busy: B
 }
 
 @Composable
-private fun DateField(label: String, value: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun DateField(label: String, value: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(modifier) { DateIn(label, value) { onPick(it) } } // 2.2: Hebrew / Gregorian picker
 }
 
@@ -286,11 +288,18 @@ fun TripScreen(vm: ExtrasViewModel, viewer: Viewer, tripId: String, onBack: () -
 
 // =================== Budget ===================
 
-/** 2.5: card charges from SMS — turn on, then add each one to the budget (category is a guess you can change) or dismiss it. */
+/**
+ * Card charges and salaries from SMS (2.5 / 2.6): turn on; each one waits here with its original message —
+ * "Add to budget" (the category can be changed and is remembered), "Not to the budget" (kept under "Rejected"),
+ * and "Always add from …" makes a rule so the next one is added by itself.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardChargesSection(vm: ExtrasViewModel, viewer: Viewer) {
+private fun CardChargesSection(vm: ExtrasViewModel, viewer: Viewer, onCards: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pending by com.rimon.smartfamily.smart.CardSpend.pending.collectAsState()
+    val rejected by com.rimon.smartfamily.smart.CardSpend.rejected.collectAsState()
     var on by remember { mutableStateOf(com.rimon.smartfamily.smart.CardSpend.enabled(context)) }
     LaunchedEffect(Unit) { com.rimon.smartfamily.smart.CardSpend.load(context) }
     val perm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
@@ -298,6 +307,9 @@ private fun CardChargesSection(vm: ExtrasViewModel, viewer: Viewer) {
     }
     val mine = pending.filter { it.familyId.isBlank() || it.familyId == viewer.familyId }
     var catFor by remember { mutableStateOf<String?>(null) }
+    var original by remember { mutableStateOf<com.rimon.smartfamily.smart.CardCharge?>(null) }
+    var rulePrompt by remember { mutableStateOf<com.rimon.smartfamily.smart.CardCharge?>(null) }
+    var showRejected by remember { mutableStateOf(false) }
     androidx.compose.material3.Card(Modifier.fillMaxWidth().testTag("cs_section")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -314,52 +326,122 @@ private fun CardChargesSection(vm: ExtrasViewModel, viewer: Viewer) {
             }
             mine.forEach { ch ->
                 HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(com.rimon.smartfamily.smart.CardSpend.format(ch) + " · " + ch.merchant.ifBlank { stringResource(R.string.cs_unknown_merchant) },
-                            style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text(listOfNotNull(SimpleDateFormat("d/M HH:mm", Locale.getDefault()).format(java.util.Date(ch.at)),
-                            ch.last4.takeIf { it.isNotBlank() }?.let { stringResource(R.string.cs_card, it) },
-                            stringResource(BUDGET_CATS.firstOrNull { it.first == ch.category }?.second ?: R.string.bcat_other)).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val income = ch.kind == "INCOME"
+                Text((if (income) "💰 +" else "") + com.rimon.smartfamily.smart.CardSpend.format(ch) + " · " +
+                    (if (income) stringResource(R.string.cs_income) else ch.merchant.ifBlank { stringResource(R.string.cs_unknown_merchant) }),
+                    style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(listOfNotNull(SimpleDateFormat("d/M HH:mm", Locale.getDefault()).format(java.util.Date(ch.at)),
+                    ch.last4.takeIf { it.isNotBlank() }?.let { stringResource(R.string.cs_card, it) },
+                    if (ch.installments > 1) stringResource(if (ch.installment <= 1) R.string.cs_spread else R.string.cs_installment_of, ch.installment.coerceAtLeast(1), ch.installments) else null,
+                    if (income) null else catLabel(ch.category)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
-                        vm.saveEntry(BudgetEntryEntity(id = java.util.UUID.randomUUID().toString(), familyId = viewer.familyId, kind = "EXPENSE", amount = ch.amount,
-                            category = ch.category, note = listOf(ch.merchant, if (ch.currency != "ILS") ch.currency else "").filter { it.isNotBlank() }.joinToString(" · "),
-                            date = ch.at, payer = viewer.userId, createdBy = viewer.userId))
-                        com.rimon.smartfamily.smart.CardSpend.remove(context, ch.id)
-                    }, modifier = Modifier.testTag("cs_add")) { Text(stringResource(R.string.cs_add)) }
-                    OutlinedButton(onClick = { catFor = ch.id }) { Text(stringResource(R.string.cs_category)) }
-                    TextButton(onClick = { com.rimon.smartfamily.smart.CardSpend.remove(context, ch.id) }) { Text(stringResource(R.string.cs_not_mine)) }
+                        scope.launch {
+                            val ids = com.rimon.smartfamily.smart.CardSpend.approve(context, ch.id)
+                            if (ids.isNotEmpty() && !income && ch.merchant.isNotBlank() &&
+                                com.rimon.smartfamily.smart.CardSpend.ruleFor(ch, com.rimon.smartfamily.smart.CardSpend.rules.value) == null) rulePrompt = ch
+                        }
+                    }, modifier = Modifier.testTag("cs_add")) { Text(stringResource(if (income) R.string.cs_add_income else R.string.cs_add)) }
+                    if (!income) OutlinedButton(onClick = { catFor = ch.id }) { Text(stringResource(R.string.cs_category)) }
+                    TextButton(onClick = { original = ch }, modifier = Modifier.testTag("cs_original")) { Text(stringResource(R.string.pc_original)) }
+                    TextButton(onClick = {
+                        com.rimon.smartfamily.smart.CardSpend.reject(context, ch.id)
+                        com.rimon.smartfamily.ui.Undo.offer(R.string.undo_rejected) { com.rimon.smartfamily.smart.CardSpend.restore(context, ch.id) }
+                    }) { Text(stringResource(R.string.cs_not_mine)) }
                 }
+            }
+            if (on) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onCards, modifier = Modifier.testTag("cs_cards")) { Text("💳 " + stringResource(R.string.cs_cards_rules)) }
+                if (rejected.isNotEmpty()) TextButton(onClick = { showRejected = true }, modifier = Modifier.testTag("cs_rejected")) { Text("🗂 " + stringResource(R.string.rj_title, rejected.size)) }
             }
         }
     }
     catFor?.let { id ->
+        var pick by remember(id) { mutableStateOf(pending.firstOrNull { it.id == id }?.category ?: "other") }
         AlertDialog(onDismissRequest = { catFor = null }, title = { Text(stringResource(R.string.cs_category)) },
-            text = {
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BUDGET_CATS.filter { it.first != "salary" }.forEach { (k, l) ->
-                        androidx.compose.material3.FilterChip(selected = pending.firstOrNull { it.id == id }?.category == k, onClick = {
-                            com.rimon.smartfamily.smart.CardSpend.setCategory(context, id, k); catFor = null
-                        }, label = { Text(stringResource(l)) })
-                    }
-                }
-            }, confirmButton = { TextButton(onClick = { catFor = null }) { Text(stringResource(R.string.close)) } })
+            text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { CategoryPicker(pick, includeSalary = false) { pick = it } } },
+            confirmButton = { TextButton(onClick = { com.rimon.smartfamily.smart.CardSpend.setCategory(context, id, pick); catFor = null }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { catFor = null }) { Text(stringResource(R.string.cancel)) } })
     }
+    original?.let { ch -> OriginalMessageDialog(ch.text.ifBlank { stringResource(R.string.cs_no_original) }, ch.sender, onSafeOpen = {}, onDismiss = { original = null }, showLinks = false) }
+    rulePrompt?.let { ch ->
+        AlertDialog(onDismissRequest = { rulePrompt = null }, title = { Text(stringResource(R.string.cs_rule_q_title)) },
+            text = { Text(stringResource(R.string.cs_rule_q, ch.merchant, ch.last4.ifBlank { "—" }, catLabel(ch.category))) },
+            confirmButton = { TextButton(onClick = {
+                com.rimon.smartfamily.smart.CardSpend.saveRules(context, com.rimon.smartfamily.smart.CardSpend.rules.value +
+                    com.rimon.smartfamily.smart.CardRule(last4 = ch.last4, merchant = ch.merchant, category = ch.category, action = "AUTO"))
+                rulePrompt = null
+            }, modifier = Modifier.testTag("cs_rule_yes")) { Text(stringResource(R.string.cs_rule_yes)) } },
+            dismissButton = { TextButton(onClick = { rulePrompt = null }) { Text(stringResource(R.string.cs_rule_no)) } })
+    }
+    if (showRejected) RejectedListDialog(
+        rejected.map { r -> RejectedRow(r.id, com.rimon.smartfamily.smart.CardSpend.format(r) + " · " + r.merchant.ifBlank { stringResource(R.string.cs_unknown_merchant) },
+            r.last4.takeIf { it.isNotBlank() }?.let { stringResource(R.string.cs_card, it) } ?: "", r.text, r.sender, r.rejectedAt ?: r.at, byRule = r.reason == "RULE") },
+        onRestore = { com.rimon.smartfamily.smart.CardSpend.restore(context, it) }, onForget = { com.rimon.smartfamily.smart.CardSpend.forget(context, it) },
+        onClear = { com.rimon.smartfamily.smart.CardSpend.clearRejected(context) }, onDismiss = { showRejected = false })
 }
 
 val BUDGET_CATS = listOf(
-    "food" to R.string.bcat_food, "home" to R.string.bcat_home, "bills" to R.string.bcat_bills, "kids" to R.string.bcat_kids,
-    "car" to R.string.bcat_car, "health" to R.string.bcat_health, "fun" to R.string.bcat_fun, "clothes" to R.string.bcat_clothes,
-    "gifts" to R.string.bcat_gifts, "savings" to R.string.bcat_savings, "salary" to R.string.bcat_salary, "other" to R.string.bcat_other,
+    "food" to R.string.bcat_food, "home" to R.string.bcat_home, "housing" to R.string.bcat_housing, "bills" to R.string.bcat_bills,
+    "phone" to R.string.bcat_phone, "insurance" to R.string.bcat_insurance, "kids" to R.string.bcat_kids, "education" to R.string.bcat_education,
+    "car" to R.string.bcat_car, "transit" to R.string.bcat_transit, "health" to R.string.bcat_health, "beauty" to R.string.bcat_beauty,
+    "clothes" to R.string.bcat_clothes, "fun" to R.string.bcat_fun, "vacation" to R.string.bcat_vacation, "subscriptions" to R.string.bcat_subscriptions,
+    "pets" to R.string.bcat_pets, "gifts" to R.string.bcat_gifts, "donations" to R.string.bcat_donations, "savings" to R.string.bcat_savings,
+    "salary" to R.string.bcat_salary, "other" to R.string.bcat_other,
 )
+
+/** 2.6 sub-categories: stored as "main.sub" (e.g. "food.super"); totals and limits count by the main category. */
+val SUB_CATS: Map<String, List<Pair<String, Int>>> = mapOf(
+    "food" to listOf("super" to R.string.bsub_super, "restaurant" to R.string.bsub_restaurant, "delivery" to R.string.bsub_delivery, "bakery" to R.string.bsub_bakery),
+    "home" to listOf("furniture" to R.string.bsub_furniture, "electric" to R.string.bsub_electric, "diy" to R.string.bsub_diy, "cleaning" to R.string.bsub_cleaning, "lighting" to R.string.bsub_lighting, "renovation" to R.string.bsub_renovation),
+    "housing" to listOf("mortgage" to R.string.bsub_mortgage, "rent" to R.string.bsub_rent, "vaad" to R.string.bsub_vaad),
+    "bills" to listOf("electricity" to R.string.bsub_electricity, "water" to R.string.bsub_water, "gas" to R.string.bsub_gas, "arnona" to R.string.bsub_arnona),
+    "phone" to listOf("mobile" to R.string.bsub_mobile, "internet" to R.string.bsub_internet),
+    "insurance" to listOf("health" to R.string.bsub_ins_health, "car" to R.string.bsub_ins_car, "home" to R.string.bsub_ins_home, "life" to R.string.bsub_ins_life),
+    "kids" to listOf("kindergarten" to R.string.bsub_kindergarten, "activities" to R.string.bsub_activities, "toys" to R.string.bsub_toys),
+    "education" to listOf("school" to R.string.bsub_school, "courses" to R.string.bsub_courses, "books" to R.string.bsub_books),
+    "car" to listOf("fuel" to R.string.bsub_fuel, "parking" to R.string.bsub_parking, "garage" to R.string.bsub_garage, "tolls" to R.string.bsub_tolls),
+    "health" to listOf("pharm" to R.string.bsub_pharm, "doctor" to R.string.bsub_doctor, "dental" to R.string.bsub_dental, "optics" to R.string.bsub_optics),
+    "fun" to listOf("cinema" to R.string.bsub_cinema, "games" to R.string.bsub_games, "outings" to R.string.bsub_outings),
+    "subscriptions" to listOf("streaming" to R.string.bsub_streaming, "gym" to R.string.bsub_gym, "apps" to R.string.bsub_apps),
+)
+
+fun mainCat(k: String) = k.substringBefore('.')
+
+/** "אוכל · סופר" for "food.super". */
+@Composable
+fun catLabel(k: String): String {
+    val main = mainCat(k)
+    val m = stringResource(BUDGET_CATS.firstOrNull { it.first == main }?.second ?: R.string.bcat_other)
+    val sub = k.substringAfter('.', "").takeIf { it.isNotBlank() }?.let { sk -> SUB_CATS[main]?.firstOrNull { it.first == sk }?.second }
+    return if (sub != null) m + " · " + stringResource(sub) else m
+}
+
+/** Main category chips, and the sub-categories of the chosen one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CategoryPicker(value: String, includeSalary: Boolean = true, onChange: (String) -> Unit) {
+    val main = mainCat(value)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BUDGET_CATS.filter { includeSalary || it.first != "salary" }.forEach { (k, label) -> FilterChip(main == k, { onChange(k) }, { Text(stringResource(label)) }) }
+        }
+        SUB_CATS[main]?.let { subs ->
+            Text(stringResource(R.string.bsub_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                subs.forEach { (sk, label) ->
+                    val key = "$main.$sk"
+                    FilterChip(value == key, { onChange(if (value == key) main else key) }, { Text(stringResource(label)) })
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMoney: (Int) -> Unit = {}) {
+fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMoney: (Int) -> Unit = {}, onCards: () -> Unit = {}) {
     com.rimon.smartfamily.security.SensitiveScreen()
 
     val now = remember { Calendar.getInstance() }
@@ -378,7 +460,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
     }
     val income = entries.filter { it.kind == "INCOME" }.sumOf { it.amount }
     val expense = entries.filter { it.kind == "EXPENSE" }.sumOf { it.amount }
-    val byCat = entries.filter { it.kind == "EXPENSE" }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
+    val byCat = entries.filter { it.kind == "EXPENSE" }.groupBy { mainCat(it.category) }.mapValues { e -> e.value.sumOf { it.amount } }
     val monthLabel = remember(year, month) { SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(Calendar.getInstance().apply { clear(); set(year, month, 1) }.time) }
     fun shift(d: Int) { val c = Calendar.getInstance().apply { clear(); set(year, month, 1); add(Calendar.MONTH, d) }; year = c.get(Calendar.YEAR); month = c.get(Calendar.MONTH) }
     val dayInMonth = remember(year, month) {
@@ -390,7 +472,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
         fab = { if (!viewer.isChild) ExtendedFloatingActionButton(onClick = { editing = vm.newEntry(viewer.familyId, viewer.userId, dayInMonth) }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(stringResource(R.string.budget_add)) }) }) { pad ->
         LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 2.5: card charges read from SMS, waiting for "Add" / "Not mine"
-            if (!viewer.isChild) item { CardChargesSection(vm, viewer) }
+            if (!viewer.isChild) item { CardChargesSection(vm, viewer, onCards) }
             item {
                 if (!com.rimon.smartfamily.ui.components.LocalEmbedded.current) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { androidx.compose.material3.AssistChip(onClick = { onMoney(0) }, label = { Text("🧾 " + stringResource(R.string.money_bills)) }) }
@@ -464,7 +546,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
             items(entries, key = { it.id }) { e ->
                 Row(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = e }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(e.note.ifBlank { stringResource(BUDGET_CATS.firstOrNull { it.first == e.category }?.second ?: R.string.bcat_other) })
+                        Text(e.note.ifBlank { catLabel(e.category) })
                         Text((if (e.monthly) "🔁 " + stringResource(R.string.budget_monthly) + " · " else "") + dmy(e.date), style = MaterialTheme.typography.labelSmall)
                     }
                     Text((if (e.kind == "INCOME") "+" else "−") + money(e.amount), fontWeight = FontWeight.Bold,
@@ -500,9 +582,7 @@ private fun BudgetEntryDialog(e: BudgetEntryEntity, onDismiss: () -> Unit, onDel
                 OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("₪") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.budget_note)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BUDGET_CATS.forEach { (k, label) -> FilterChip(cat == k, { cat = k }, { Text(stringResource(label)) }) }
-                }
+                CategoryPicker(cat) { cat = it }
                 DateField(stringResource(R.string.budget_date), date, { date = it }, Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(monthly, { monthly = it }); Spacer(Modifier.size(8.dp)); Text(stringResource(R.string.budget_monthly))

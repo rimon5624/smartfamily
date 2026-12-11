@@ -196,6 +196,7 @@ private fun MainNav(vm: AppViewModel) {
     val shareVm: com.rimon.smartfamily.ui.screens.ShareViewModel = viewModel()
     val assistantVm: com.rimon.smartfamily.ui.screens.AssistantViewModel = viewModel()
     val recordsVm: com.rimon.smartfamily.ui.RecordsViewModel = viewModel()
+    val financeVm: com.rimon.smartfamily.ui.FinanceViewModel = viewModel()
     val parcelsVm: com.rimon.smartfamily.ui.ParcelsViewModel = viewModel()
     var quickAdd by remember { mutableStateOf(false) }
     val nav = rememberNavController()
@@ -268,7 +269,7 @@ private fun MainNav(vm: AppViewModel) {
     val chatEntry = com.rimon.smartfamily.ui.components.ChatEntry(show = chatOn && !chatTab && famId.isNotEmpty() && route?.startsWith("chat") != true, unread = unread, open = { nav.navigate("chat") })
 
     LaunchedEffect(Unit) {
-        merge(vm.messages, shopVm.messages, lifeVm.messages, kitchenVm.messages, applianceVm.messages, chatVm.messages, extrasVm.messages, priceVm.messages, shareVm.messages, assistantVm.messages, recordsVm.messages).collect { msg ->
+        merge(vm.messages, shopVm.messages, lifeVm.messages, kitchenVm.messages, applianceVm.messages, chatVm.messages, extrasVm.messages, priceVm.messages, shareVm.messages, assistantVm.messages, recordsVm.messages, financeVm.messages).collect { msg ->
             val text = when (msg) {
                 // Numbers are passed as numbers so both %1$s and %1$d work; a bad format never crashes the app.
                 is UiMessage.Res -> runCatching {
@@ -483,7 +484,9 @@ private fun MainNav(vm: AppViewModel) {
                             shabbatMode = settings?.homeShabbat ?: "AUTO", onShabbatMode = { vm.setHomeCards(shabbat = it) })
                         "routines", "growth" -> com.rimon.smartfamily.ui.screens.KidsScreen(recordsVm, viewer, hebrew = isHebrew(), onBack = toToday, onPocket = { select("money", "pocket") })
                         "budget" -> com.rimon.smartfamily.ui.screens.BudgetScreen(extrasVm, viewer, onBack = toToday,
-                            onMoney = { t -> select("money", when (t) { 1 -> "pocket"; 2 -> "goals"; 3 -> "shared"; else -> "bills" }) })
+                            onMoney = { t -> select("money", when (t) { 1 -> "pocket"; 2 -> "goals"; 3 -> "shared"; else -> "bills" }) }, onCards = { select("money", "cards") })
+                        "analysis", "planned", "mortgage", "income", "cards" -> com.rimon.smartfamily.ui.screens.FinanceScreen(financeVm, viewer, sec.key, onBack = toToday,
+                            onSection = { k -> select("money", k) })
                         "bills", "pocket", "goals", "shared" -> com.rimon.smartfamily.ui.screens.MoneyScreen(recordsVm, viewer, sec.tab ?: 0, onBack = toToday)
                         "appliances" -> AppliancesScreen(applianceVm, viewer, onBack = toToday, onOpen = { nav.navigate("appliance/$it") })
                         "parcels" -> com.rimon.smartfamily.ui.screens.ParcelsScreen(parcelsVm, viewer, onBack = toToday, onSetup = { nav.navigate("parcels_setup") })

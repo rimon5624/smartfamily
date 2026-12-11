@@ -1,0 +1,58 @@
+package com.rimon.smartfamily
+
+import com.rimon.smartfamily.smart.Finance
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+class FinanceTest {
+    @Test fun spitzerPayment() {
+        // 1,000,000 over 360 months at 5% → about 5,368.22
+        assertEquals(5368.22, Finance.payment(Finance.Track("a", 1_000_000.0, 5.0, 360)), 0.5)
+        assertEquals(1000.0, Finance.payment(Finance.Track("z", 12_000.0, 0.0, 12)), 0.01)
+    }
+
+    @Test fun scheduleEndsAtZero() {
+        val rows = Finance.schedule(Finance.Track("a", 100_000.0, 4.0, 120))
+        assertEquals(120, rows.size); assertEquals(0.0, rows.last().balanceAfter, 1.0)
+        val eq = Finance.schedule(Finance.Track("b", 120_000.0, 4.0, 120, equalPrincipal = true))
+        assertEquals(1000.0, eq.first().principal, 0.01)
+    }
+
+    @Test fun prepaySavesInterest() {
+        val t = Finance.Track("a", 500_000.0, 5.0, 240)
+        val short = Finance.prepay(t, 100_000.0, shortenTerm = true)
+        val lower = Finance.prepay(t, 100_000.0, shortenTerm = false)
+        assertTrue(short.newMonths < 240); assertTrue(lower.newPayment < Finance.payment(t))
+        assertTrue(short.interestSaved > lower.interestSaved); assertTrue(lower.interestSaved > 0)
+    }
+
+    private fun e(a: Double, c: String, n: String, d: String, inc: Boolean = false) = Finance.Entry(a, c, n, LocalDate.parse(d), inc)
+
+    @Test fun subscriptionsFound() {
+        val list = (8..11).map { e(54.90, "other", "Netflix", "2026-%02d-05".format(it)) } + e(300.0, "food.super", "רמי לוי", "2026-11-03")
+        val subs = Finance.subscriptions(list, LocalDate.parse("2026-12-11"), emptyList())
+        assertEquals(listOf("Netflix"), subs.map { it.merchant })
+        assertTrue(Finance.subscriptions(list, LocalDate.parse("2026-12-11"), listOf("netflix")).isEmpty())
+    }
+
+    @Test fun anomaliesAndAverage() {
+        val list = (9..11).map { e(1000.0, "food.super", "s", "2026-%02d-10".format(it)) } + e(2000.0, "food.super", "s", "2026-12-05")
+        assertEquals(1000.0, Finance.average(list, YearMonth.of(2026, 12))["food"]!!, 0.01)
+        val a = Finance.anomalies(list, LocalDate.parse("2026-12-20"))
+        assertEquals("food", a.single().category)
+    }
+
+    @Test fun billingCycle() {
+        val (from, bill) = Finance.cycle(LocalDate.parse("2026-12-11"), 10)
+        assertEquals(LocalDate.parse("2027-01-10"), bill); assertTrue(!from.isAfter(LocalDate.parse("2026-12-11")))
+    }
+
+    @Test fun savingAndMaaser() {
+        assertEquals(1000.0, Finance.monthlySaving(12_000.0, 0.0, YearMonth.of(2027, 11), LocalDate.parse("2026-12-11"))!!, 100.0)
+        assertEquals(500.0, Finance.maaserOpen(10_000.0, 500.0, 10.0), 0.001)
+        assertEquals(25, Finance.savingsRate(20_000.0, 15_000.0))
+    }
+}

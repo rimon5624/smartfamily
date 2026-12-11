@@ -60,7 +60,15 @@ class ParcelsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun approve(item: ReviewItem) = viewModelScope.launch { ParcelInbox.approve(ctx, item) }
-    fun dismiss(item: ReviewItem) { ParcelInbox.dismiss(ctx, item.id) }
+    fun dismiss(item: ReviewItem) {
+        ParcelInbox.dismiss(ctx, item.id)
+        com.rimon.smartfamily.ui.Undo.offer(com.rimon.smartfamily.R.string.undo_rejected) { ParcelInbox.restore(ctx, item.id) }
+    }
+    val rejected = ParcelInbox.rejected
+    fun loadRejected() = ParcelInbox.loadRejected(ctx)
+    fun restore(item: ReviewItem) = ParcelInbox.restore(ctx, item.id)
+    fun forget(item: ReviewItem) = ParcelInbox.forgetRejected(ctx, item.id)
+    fun clearRejected() = ParcelInbox.clearRejected(ctx)
     fun trust(host: String) = ParcelInbox.trust(ctx, host)
 
     /** "Paste a message": checks it like an incoming one and shows the result before anything is saved. */

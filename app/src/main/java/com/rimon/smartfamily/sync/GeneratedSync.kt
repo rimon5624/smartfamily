@@ -41,6 +41,9 @@ import com.rimon.smartfamily.data.db.RoutineStepEntity
 import com.rimon.smartfamily.data.db.RoutineCheckEntity
 import com.rimon.smartfamily.data.db.TreePersonEntity
 import com.rimon.smartfamily.data.db.ParcelEntity
+import com.rimon.smartfamily.data.db.PlannedExpenseEntity
+import com.rimon.smartfamily.data.db.MortgageTrackEntity
+import com.rimon.smartfamily.data.db.IncomeSourceEntity
 import kotlinx.serialization.Serializable
 
 internal fun generatedTableSyncs(db: AppDatabase): List<TableSync<*>> = listOf(
@@ -239,6 +242,21 @@ internal fun generatedTableSyncs(db: AppDatabase): List<TableSync<*>> = listOf(
             { db.parcels().dirty() }, { it.id }, { db.parcels().markClean(it) },
             { rows -> db.parcels().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
         ),
+        TableSync(
+            "planned_expenses", "id", PlannedExpenseEntity.serializer(),
+            { db.plannedExpenses().dirty() }, { it.id }, { db.plannedExpenses().markClean(it) },
+            { rows -> db.plannedExpenses().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
+        ),
+        TableSync(
+            "mortgage_tracks", "id", MortgageTrackEntity.serializer(),
+            { db.mortgageTracks().dirty() }, { it.id }, { db.mortgageTracks().markClean(it) },
+            { rows -> db.mortgageTracks().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
+        ),
+        TableSync(
+            "income_sources", "id", IncomeSourceEntity.serializer(),
+            { db.incomeSources().dirty() }, { it.id }, { db.incomeSources().markClean(it) },
+            { rows -> db.incomeSources().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
+        ),
 )
 
 /** Backup content of the generated tables (BAK-2); missing lists in older backups default to empty. */
@@ -283,6 +301,9 @@ data class GeneratedBackup(
     val routineChecks: List<RoutineCheckEntity> = emptyList(),
     val treePersons: List<TreePersonEntity> = emptyList(),
     val parcels: List<ParcelEntity> = emptyList(),
+    val plannedExpenses: List<PlannedExpenseEntity> = emptyList(),
+    val mortgageTracks: List<MortgageTrackEntity> = emptyList(),
+    val incomeSources: List<IncomeSourceEntity> = emptyList(),
 )
 
 suspend fun exportGenerated(db: AppDatabase) = GeneratedBackup(
@@ -325,6 +346,9 @@ suspend fun exportGenerated(db: AppDatabase) = GeneratedBackup(
         routineChecks = db.routineChecks().all(),
         treePersons = db.treePersons().all(),
         parcels = db.parcels().all(),
+        plannedExpenses = db.plannedExpenses().all(),
+        mortgageTracks = db.mortgageTracks().all(),
+        incomeSources = db.incomeSources().all(),
 )
 
 suspend fun clearGenerated(db: AppDatabase) {
@@ -367,6 +391,9 @@ suspend fun clearGenerated(db: AppDatabase) {
     db.routineChecks().clear()
     db.treePersons().clear()
     db.parcels().clear()
+    db.plannedExpenses().clear()
+    db.mortgageTracks().clear()
+    db.incomeSources().clear()
 }
 
 suspend fun restoreGenerated(db: AppDatabase, p: GeneratedBackup) {
@@ -409,4 +436,7 @@ suspend fun restoreGenerated(db: AppDatabase, p: GeneratedBackup) {
     db.routineChecks().upsertAll(p.routineChecks.map { it.copy(dirty = true) })
     db.treePersons().upsertAll(p.treePersons.map { it.copy(dirty = true) })
     db.parcels().upsertAll(p.parcels.map { it.copy(dirty = true) })
+    db.plannedExpenses().upsertAll(p.plannedExpenses.map { it.copy(dirty = true) })
+    db.mortgageTracks().upsertAll(p.mortgageTracks.map { it.copy(dirty = true) })
+    db.incomeSources().upsertAll(p.incomeSources.map { it.copy(dirty = true) })
 }

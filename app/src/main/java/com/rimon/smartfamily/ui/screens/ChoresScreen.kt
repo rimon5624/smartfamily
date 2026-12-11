@@ -62,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -89,6 +90,8 @@ fun ChoresScreen(vm: HomeLifeViewModel, viewer: Viewer, cityKey: String, onBack:
     val chores by remember(viewer.familyId) { vm.chores(viewer.familyId) }.collectAsState(initial = emptyList())
     val members by remember(viewer.familyId) { vm.members(viewer.familyId) }.collectAsState(initial = emptyList())
     val pending by remember(viewer.familyId) { vm.pending(viewer.familyId) }.collectAsState(initial = emptyList())
+    val rejectedDone by remember(viewer.familyId) { vm.rejectedCompletions(viewer.familyId) }.collectAsState(initial = emptyList())
+    var showRejected by remember { mutableStateOf(false) }
     val weekStart = remember { System.currentTimeMillis() - 7 * 86_400_000L }
     val recent by remember(viewer.familyId) { vm.completionsSince(viewer.familyId, weekStart) }.collectAsState(initial = emptyList())
     val shabbat by produceState<ShabbatTimes?>(null, cityKey) { value = runCatching { vm.shabbat(cityKey) }.getOrNull() }
@@ -119,6 +122,9 @@ fun ChoresScreen(vm: HomeLifeViewModel, viewer: Viewer, cityKey: String, onBack:
             }
         },
     ) { inner ->
+        if (showRejected) RejectedListDialog(
+            rejectedDone.map { r -> RejectedRow(r.id, r.title, (names[r.doneBy] ?: "") + " · " + r.points, "", null, r.deletedAt ?: r.doneAt) },
+            onRestore = { vm.restoreCompletion(it) }, onForget = { }, onClear = { }, onDismiss = { showRejected = false }, canForget = false)
         Column(Modifier.padding(top = inner.calculateTopPadding())) {
             if (fixedTab == null) TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.chores_title)) })
@@ -129,6 +135,10 @@ fun ChoresScreen(vm: HomeLifeViewModel, viewer: Viewer, cityKey: String, onBack:
                 val upcoming = chores.filter { it.nextDue > now }
                 LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { ShabbatCardAuto(shabbatMode, shabbat, now, chores.filter { it.schedule == Schedule.BEFORE_SHABBAT.name }, onMode = onShabbatMode) }
+                    // 2.6: rejected "done" reports of the last 60 days — approve afterwards or put back
+                    if (viewer.canManage && rejectedDone.isNotEmpty()) item {
+                        TextButton(onClick = { showRejected = true }, modifier = Modifier.testTag("chores_rejected")) { Text("🗂 " + stringResource(R.string.rj_title, rejectedDone.size)) }
+                    }
                     if (viewer.canManage && pending.isNotEmpty()) {
                         item { SectionTitle(stringResource(R.string.chores_approvals)) }
                         items(pending, key = { it.id }) { p ->

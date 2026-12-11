@@ -41,7 +41,10 @@ begin
     ('kit_items', '''travel''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'',''CHILD'')', ''),
     ('routine_steps', '''chores''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'')', ''),
     ('routine_checks', '''chores''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'',''CHILD'')', ''),
-    ('tree_people', '''calendar''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'')', '')
+    ('tree_people', '''calendar''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'')', ''),
+    ('planned_expenses', '''budget''', 'id', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'')', ''),
+    ('mortgage_tracks', '''budget''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'')', ''),
+    ('income_sources', '''budget''', 'null', '', 'public.sf_my_role(family_id) in (''OWNER'',''ADMIN'',''MEMBER'')', '')
   ) as v(tn, modx, item, guard, w, owner) loop
     rd := format('public.sf_shared(family_id, %s, %s, false)', r.modx, r.item);
     wr := format('public.sf_shared(family_id, %s, %s, true)', r.modx, r.item);

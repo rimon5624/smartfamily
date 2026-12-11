@@ -33,6 +33,7 @@ data class ReviewItem(
     val id: String, val at: Long, val source: String, val sender: String, val text: String,
     val details: ParcelDetails, val verdict: String, val reasons: List<String>, val host: String = "",
     val bySafeBrowsing: Boolean = false, val familyId: String = "",
+    val rejectedAt: Long? = null,   // 2.6: in "Rejected" since …
 )
 
 /**
@@ -83,14 +84,39 @@ object ParcelInbox {
         return l
     }
     private fun saveReview(c: Context, l: List<ReviewItem>) { container(c).crypto.put(REVIEW_KEY, json.encodeToString(l.takeLast(40))); _review.value = l.takeLast(40) }
-    fun dismiss(c: Context, id: String) = saveReview(c, loadReview(c).filter { it.id != id })
+    private fun removeReview(c: Context, id: String) = saveReview(c, loadReview(c).filter { it.id != id })
+
+    // ---- 2.6: rejected messages are kept 60 days (encrypted) and can be put back to "To check" ----
+    private const val REJECTED_KEY = "parcel_rejected"
+    private val _rejected = kotlinx.coroutines.flow.MutableStateFlow<List<ReviewItem>>(emptyList())
+    val rejected: kotlinx.coroutines.flow.StateFlow<List<ReviewItem>> = _rejected
+    fun loadRejected(c: Context): List<ReviewItem> {
+        val l = runCatching { container(c).crypto.get(REJECTED_KEY)?.let { json.decodeFromString<List<ReviewItem>>(it) } }.getOrNull().orEmpty()
+            .filter { System.currentTimeMillis() - (it.rejectedAt ?: it.at) < 60L * 86_400_000L }
+        _rejected.value = l
+        return l
+    }
+    private fun saveRejected(c: Context, l: List<ReviewItem>) { val k = l.sortedByDescending { it.rejectedAt ?: it.at }.take(100); container(c).crypto.put(REJECTED_KEY, json.encodeToString(k)); _rejected.value = k }
+    /** "Not a parcel" / "Delete" → moved to "Rejected" (60 days), never lost by one wrong tap. */
+    fun dismiss(c: Context, id: String) {
+        val item = loadReview(c).firstOrNull { it.id == id } ?: return
+        removeReview(c, id)
+        saveRejected(c, loadRejected(c) + item.copy(rejectedAt = System.currentTimeMillis()))
+    }
+    fun restore(c: Context, id: String) {
+        val item = loadRejected(c).firstOrNull { it.id == id } ?: return
+        saveRejected(c, loadRejected(c).filter { it.id != id })
+        saveReview(c, loadReview(c) + item.copy(rejectedAt = null, at = maxOf(item.at, System.currentTimeMillis() - 29L * 86_400_000L)))
+    }
+    fun forgetRejected(c: Context, id: String) = saveRejected(c, loadRejected(c).filter { it.id != id })
+    fun clearRejected(c: Context) = saveRejected(c, emptyList())
 
     /** The user confirmed a message: add it (a dangerous link is never kept). */
     suspend fun approve(c: Context, item: ReviewItem) {
         val keepLink = item.verdict != LinkGuard.Verdict.DANGER.name
         add(c, item.familyId.ifBlank { container(c).settings.current().activeFamilyId }, item.details.copy(link = if (keepLink) item.details.link else ""),
             item.source, if (keepLink) item.verdict else LinkGuard.Verdict.NONE.name, announce = false)
-        dismiss(c, item.id)
+        removeReview(c, item.id)
     }
 
     /**
