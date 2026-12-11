@@ -238,6 +238,7 @@ TABLES = [
         ("payer", "String", '""'),
         ("monthly", "Boolean", "false"),         # a fixed monthly item (rent, kindergarten...)
         ("createdBy", "String", None),
+        ("forMonth", "String", '""', 13),        # 2.7: the month a salary is for (yyyy-MM), "" = not set
     ], indices=["date"]),
     dict(name="budget_limits", entity="BudgetLimitEntity", version=7, policy="adults", fields=[
         ("category", "String", None),

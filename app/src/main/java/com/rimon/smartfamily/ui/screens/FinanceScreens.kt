@@ -84,6 +84,13 @@ import java.util.Locale
 
 /** Money with its sign kept on the left in Hebrew too (LTR isolate). */
 private fun ils(v: Double) = "\u2066" + (if (v < 0) "−" else "") + "₪" + String.format(Locale.US, "%,.0f", kotlin.math.abs(v)) + "\u2069"
+/** 2.7: numbers are typed left-to-right (so "-0.75" shows as typed), aligned to the reading side. */
+@Composable
+private fun numStyle() = androidx.compose.material3.LocalTextStyle.current.copy(
+    textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+    textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+)
+
 private fun parseNum(s: String) = s.replace(",", "").trim().toDoubleOrNull()
 
 /** 2.6 money tools: analysis · planned expenses · incomes & maaser · cards & rules · mortgage. */
@@ -204,7 +211,7 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
                 if (current) {
                     val end = ym.atEndOfMonth()
                     val fixedToCome = bills.filter { it.deletedAt == null && it.active && runCatching { LocalDate.parse(it.nextDate) }.getOrNull()?.let { d -> d.isAfter(today) && !d.isAfter(end) } == true }.sumOf { it.amount }
-                    val plannedNow = planned.filter { it.status == "PLANNED" && it.targetMonth == ym.toString() && it.parentId.isBlank() }.sumOf { it.estimate }
+                    val plannedNow = planned.filter { it.status == "PLANNED" && it.targetMonth == ym.toString() && it.parentId.isBlank() && !Finance.isIncomeCat(it.category) }.sumOf { it.estimate }
                     val f = Finance.forecast(entries, today, fixedToCome, plannedNow)
                     HorizontalDivider()
                     KeyValue(stringResource(R.string.an_forecast), ils(f), strong = true)
@@ -248,7 +255,7 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
                 }
             }
         }
-        item { CashflowCard(vm, ym, incomes, bills, planned, tracks, locale) }
+        item { CashflowCard(vm, ym, entries, incomes, bills, planned, tracks, locale) }
         if (maaserOn) item {
             val yIncome = (1..12).sumOf { Finance.total(entries, YearMonth.of(ym.year, it), true) }
             val yDon = (1..12).sumOf { Finance.byCategory(entries, YearMonth.of(ym.year, it))["donations"] ?: 0.0 }
@@ -305,11 +312,14 @@ private fun YearView(entries: List<Finance.Entry>, year: Int, locale: Locale) {
 
 /** What comes in and goes out this month, by day: salaries, bills, card billing days, mortgage, planned. */
 @Composable
-private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, incomes: List<IncomeSourceEntity>, bills: List<com.rimon.smartfamily.data.db.RecurringPaymentEntity>,
+private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, entries: List<Finance.Entry>, incomes: List<IncomeSourceEntity>, bills: List<com.rimon.smartfamily.data.db.RecurringPaymentEntity>,
                          planned: List<PlannedExpenseEntity>, tracks: List<MortgageTrackEntity>, locale: Locale) {
     data class Flow(val day: Int, val label: String, val amount: Double, val inflow: Boolean)
     val rows = mutableListOf<Flow>()
-    incomes.filter { it.active && it.deletedAt == null }.forEach { rows += Flow(it.payDay.coerceIn(1, ym.lengthOfMonth()), "💰 " + it.title, it.expectedNet, true) }
+    incomes.filter { it.active && it.deletedAt == null }.forEach { i ->
+        val sm = Finance.expectedSalaryMonth(ym.atDay(i.payDay.coerceIn(1, ym.lengthOfMonth())), i.payDay)
+        val amount = Finance.sourceAverage(entries, i.title, i.earner, sm.plusMonths(1)) ?: i.expectedNet
+        rows += Flow(i.payDay.coerceIn(1, ym.lengthOfMonth()), "💰 " + i.title, amount, true) }
     bills.filter { it.deletedAt == null && it.active }.forEach { b ->
         val d = runCatching { LocalDate.parse(b.nextDate) }.getOrNull()
         if (d != null && YearMonth.from(d) == ym) rows += Flow(d.dayOfMonth, "🧾 " + b.title, b.amount, false)
@@ -319,7 +329,9 @@ private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, incomes: List<Inco
         val pay = tracks.filter { it.deletedAt == null }.sumOf { Finance.payment(vm.current(it)) }
         if (pay > 0) rows += Flow(tracks.first().payDay.coerceIn(1, ym.lengthOfMonth()), "🏠 " + stringResource(R.string.mg_bill_title), pay, false)
     }
-    planned.filter { it.status == "PLANNED" && it.targetMonth == ym.toString() && it.parentId.isBlank() }.forEach { rows += Flow(ym.lengthOfMonth(), "🗓 " + it.title, it.estimate, false) }
+    planned.filter { it.status == "PLANNED" && it.targetMonth == ym.toString() && it.parentId.isBlank() }.forEach { p ->
+        val inc = Finance.isIncomeCat(p.category)
+        rows += Flow(ym.lengthOfMonth(), (if (inc) "💰 " else "🗓 ") + p.title, p.estimate, inc) }
     SectionCard(stringResource(R.string.an_cashflow)) {
         if (rows.isEmpty()) Text(stringResource(R.string.an_cashflow_empty), style = MaterialTheme.typography.bodySmall)
         var running = 0.0
@@ -346,7 +358,8 @@ private fun PlannedSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() ->
     LaunchedEffect(viewer.familyId) { setFab { editing = vm.newPlanned(viewer.familyId, viewer.userId) } }
     val today = LocalDate.now(vm.zone)
     val top = list.filter { it.parentId.isBlank() }
-    val open = top.filter { it.status == "PLANNED" }
+    val open = top.filter { it.status == "PLANNED" && !Finance.isIncomeCat(it.category) }
+    val openIncome = top.filter { it.status == "PLANNED" && Finance.isIncomeCat(it.category) }
     val parts = list.filter { it.parentId.isNotBlank() }.groupBy { it.parentId }
     LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -354,6 +367,7 @@ private fun PlannedSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() ->
                 KeyValue(stringResource(R.string.pl_total_left), ils(open.sumOf { (it.estimate - it.saved).coerceAtLeast(0.0) }), strong = true)
                 val monthly = open.mapNotNull { p -> Finance.monthlySaving(p.estimate, p.saved, runCatching { YearMonth.parse(p.targetMonth) }.getOrNull(), today) }.sum()
                 KeyValue(stringResource(R.string.pl_monthly_all), ils(monthly))
+                if (openIncome.isNotEmpty()) KeyValue("💰 " + stringResource(R.string.pl_income_expected), ils(openIncome.sumOf { it.estimate }))
                 Text(stringResource(R.string.pl_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -361,17 +375,24 @@ private fun PlannedSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() ->
         items(top, key = { it.id }) { p ->
             val kids = parts[p.id].orEmpty()
             val estimate = maxOf(p.estimate, kids.sumOf { it.estimate })
+            val isIncome = Finance.isIncomeCat(p.category)
             val target = runCatching { YearMonth.parse(p.targetMonth) }.getOrNull()
             Card(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = p }.testTag("pl_item")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(when (p.priority) { "MUST" -> R.string.pl_must; "DREAM" -> R.string.pl_dream; else -> R.string.pl_want }),
+                        Text((if (isIncome) "💰 " else "") + p.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (!isIncome) Text(stringResource(when (p.priority) { "MUST" -> R.string.pl_must; "DREAM" -> R.string.pl_dream; else -> R.string.pl_want }),
                             style = MaterialTheme.typography.labelMedium, modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                     }
                     Text(listOfNotNull(catLabel(p.category), target?.let { stringResource(R.string.pl_target, "${it.monthValue}/${it.year}") }).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (p.status == "DONE") {
+                    if (isIncome) {
+                        if (p.status == "DONE") Text("✓ " + stringResource(R.string.pl_received, ils(p.actual)), style = MaterialTheme.typography.bodyMedium)
+                        else {
+                            KeyValue(stringResource(R.string.pl_income_estimate), ils(p.estimate))
+                            if (!viewer.isChild) Button(onClick = { doneFor = p }) { Text(stringResource(R.string.pl_mark_received)) }
+                        }
+                    } else if (p.status == "DONE") {
                         val diff = if (estimate > 0) ((p.actual / estimate - 1) * 100).toInt() else 0
                         Text(stringResource(R.string.pl_done_vs, ils(estimate), ils(p.actual), (if (diff > 0) "+" else "") + diff), style = MaterialTheme.typography.bodyMedium)
                     } else {
@@ -394,7 +415,7 @@ private fun PlannedSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() ->
         }
     }
     editing?.let { p -> PlannedDialog(p, onDismiss = { editing = null }, onDelete = { vm.deletePlanned(p); editing = null }) { vm.savePlanned(it); editing = null } }
-    doneFor?.let { p -> AmountDialog(stringResource(R.string.pl_actual_q, p.title), (if (p.estimate > 0) p.estimate else 0.0), onDismiss = { doneFor = null }) { v -> vm.markDone(p, v, viewer.userId); doneFor = null } }
+    doneFor?.let { p -> AmountDialog(stringResource(if (Finance.isIncomeCat(p.category)) R.string.pl_received_q else R.string.pl_actual_q, p.title), (if (p.estimate > 0) p.estimate else 0.0), onDismiss = { doneFor = null }) { v -> vm.markDone(p, v, viewer.userId); doneFor = null } }
     saveFor?.let { p -> AmountDialog(stringResource(R.string.pl_put_aside_q, p.title), 0.0, onDismiss = { saveFor = null }) { v -> vm.addSaving(p, v); saveFor = null } }
 }
 
@@ -403,7 +424,7 @@ private fun AmountDialog(title: String, initial: Double, onDismiss: () -> Unit, 
     var v by remember { mutableStateOf(if (initial > 0) initial.toLong().toString() else "") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = { OutlinedTextField(v, { v = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("₪") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("amount_field")) },
+            textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("amount_field")) },
         confirmButton = { TextButton(enabled = parseNum(v) != null, onClick = { onOk(parseNum(v) ?: 0.0) }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
@@ -416,22 +437,28 @@ private fun PlannedDialog(p: PlannedExpenseEntity, onDismiss: () -> Unit, onDele
     var month by remember { mutableStateOf(runCatching { YearMonth.parse(p.targetMonth) }.getOrNull()?.let { "%02d/%d".format(it.monthValue, it.year) } ?: "") }
     var prio by remember { mutableStateOf(p.priority) }
     var note by remember { mutableStateOf(p.note) }
-    val ideas = listOf(R.string.pl_idea_reno, R.string.pl_idea_car, R.string.pl_idea_furniture, R.string.pl_idea_lighting, R.string.pl_idea_appliance)
+    val isIncome = Finance.isIncomeCat(cat)
+    val ideas = if (isIncome) listOf(R.string.pl_idea_refund, R.string.pl_idea_bonus, R.string.pl_idea_sale, R.string.pl_idea_gift)
+        else listOf(R.string.pl_idea_reno, R.string.pl_idea_car, R.string.pl_idea_furniture, R.string.pl_idea_lighting, R.string.pl_idea_appliance)
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(if (p.parentId.isBlank()) R.string.pl_edit else R.string.pl_edit_part)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (p.parentId.isBlank()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(!isIncome, { if (isIncome) cat = "home" }, { Text(stringResource(R.string.budget_expense)) })
+                    FilterChip(isIncome, { if (!isIncome) cat = "refund" }, { Text(stringResource(R.string.budget_income)) }, modifier = Modifier.testTag("pl_kind_income"))
+                }
                 OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.pl_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("pl_title"))
                 if (p.title.isBlank() && p.parentId.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ideas.forEach { r -> val t = stringResource(r); TextButton(onClick = { title = t }) { Text(t) } }
                 }
-                OutlinedTextField(est, { est = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(stringResource(R.string.pl_estimate)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(est, { est = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(stringResource(if (isIncome) R.string.pl_income_estimate else R.string.pl_estimate)) }, singleLine = true,
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(month, { month = it.filter { c -> c.isDigit() || c == '/' }.take(7) }, label = { Text(stringResource(R.string.pl_month_hint)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                if (p.parentId.isBlank()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                if (p.parentId.isBlank() && !isIncome) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("MUST" to R.string.pl_must, "WANT" to R.string.pl_want, "DREAM" to R.string.pl_dream).forEach { (k, l) -> FilterChip(prio == k, { prio = k }, { Text(stringResource(l)) }) }
                 }
-                CategoryPicker(cat, includeSalary = false) { cat = it }
+                CategoryPicker(cat, includeSalary = false, income = isIncome) { cat = it }
                 OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.pl_note)) }, modifier = Modifier.fillMaxWidth())
             }
         },
@@ -519,7 +546,7 @@ private fun PrepayCard(tracks: List<Finance.Track>) {
     SectionCard(stringResource(R.string.mg_prepay)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tracks.forEachIndexed { i, t -> FilterChip(idx == i, { idx = i }, { Text(t.name.ifBlank { "#${i + 1}" }) }) } }
         OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() } }, label = { Text(stringResource(R.string.mg_prepay_amount)) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_prepay_amount"))
+            textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_prepay_amount"))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(shorten, { shorten = true }, { Text(stringResource(R.string.mg_shorten)) })
             FilterChip(!shorten, { shorten = false }, { Text(stringResource(R.string.mg_lower)) })
@@ -577,12 +604,12 @@ private fun TrackDialog(t: MortgageTrackEntity, prime: Double?, onDismiss: () ->
                     listOf("PRIME", "FIXED", "FIXED_CPI", "VARIABLE", "VARIABLE_CPI").forEach { k -> FilterChip(kind == k, { kind = k }, { Text(stringResource(kindLabel(k))) }) }
                 }
                 OutlinedTextField(bal, { bal = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.mg_balance_on)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_balance"))
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_balance"))
                 DateField(stringResource(R.string.mg_balance_date), date, { date = it }, Modifier.fillMaxWidth())
                 OutlinedTextField(rate, { rate = it.filter { c -> c.isDigit() || c == '.' || c == '-' } },
                     label = { Text(stringResource(if (kind == "PRIME") R.string.mg_margin else R.string.mg_rate)) }, singleLine = true,
                     supportingText = { if (kind == "PRIME") Text(stringResource(R.string.mg_margin_help, prime?.let { "%.2f".format(it) } ?: "—")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("mg_rate"))
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("mg_rate"))
                 val bd = runCatching { LocalDate.parse(date) }.getOrNull() ?: LocalDate.now()
                 val pd = (day.toIntOrNull() ?: 1).coerceIn(1, 28)
                 val endYm = Regex("^(\\d{1,2})/(\\d{4})$").find(end.trim())?.let { m -> runCatching { YearMonth.of(m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull() }
@@ -591,11 +618,11 @@ private fun TrackDialog(t: MortgageTrackEntity, prime: Double?, onDismiss: () ->
                     OutlinedTextField(end, { end = it.filter { c -> c.isDigit() || c == '/' }.take(7) }, label = { Text(stringResource(R.string.mg_end_month)) }, singleLine = true,
                         isError = end.isNotBlank() && months.isBlank(),
                         supportingText = { Text(if (months.isNotBlank()) stringResource(R.string.mg_end_count, months.toInt()) else stringResource(R.string.mg_end_hint)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_end"))
+                        textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_end"))
                 } else {
                     OutlinedTextField(months, { months = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.mg_months)) }, singleLine = true,
                         supportingText = { months.toIntOrNull()?.takeIf { it > 0 }?.let { n -> val l = Finance.lastPayment(bd, pd, n); Text(stringResource(R.string.mg_end_is, "%02d/%d".format(l.monthValue, l.year))) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_months"))
+                        textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_months"))
                 }
                 TextButton(onClick = {
                     if (!byEnd) months.toIntOrNull()?.takeIf { it > 0 }?.let { n -> val l = Finance.lastPayment(bd, pd, n); end = "%02d/%d".format(l.monthValue, l.year) }
@@ -606,7 +633,7 @@ private fun TrackDialog(t: MortgageTrackEntity, prime: Double?, onDismiss: () ->
                     FilterChip(method == "EQUAL_PRINCIPAL", { method = "EQUAL_PRINCIPAL" }, { Text(stringResource(R.string.mg_equal_principal)) })
                 }
                 OutlinedTextField(day, { day = it.filter(Char::isDigit).take(2) }, label = { Text(stringResource(R.string.mg_payday)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 if (kind.endsWith("_CPI")) Text(stringResource(R.string.mg_cpi_note), style = MaterialTheme.typography.labelSmall)
             }
         },
@@ -639,18 +666,47 @@ private fun IncomeSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -> 
     LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (list.isEmpty()) item { Text(stringResource(R.string.in_empty), Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(list, key = { it.id }) { i ->
-            val got = raw.filter { e -> e.deletedAt == null && e.kind == "INCOME" && vm.toFinance(e).date.let { YearMonth.from(it) == ym } &&
-                (e.note.contains(i.title, true) || (i.earner.isNotBlank() && e.payer == i.earner && e.category == "salary")) }.sumOf { it.amount }
-            val late = got == 0.0 && today.dayOfMonth > i.payDay + 2
+            // 2.7: status by the salary month (Nov salary paid in Dec), and the amount learned from the last 3 months
+            val due = Finance.expectedSalaryMonth(today, i.payDay)
+            val got = entries.filter { Finance.matchesSource(it, i.title, i.earner) && Finance.salaryMonth(it) == due }.sumOf { it.amount }
+            val avg = Finance.sourceAverage(entries, i.title, i.earner, due)
+            val payDate = today.withDayOfMonth(i.payDay.coerceIn(1, ym.lengthOfMonth()))
+            val late = got == 0.0 && i.active && today.isAfter(payDate.plusDays(2))
+            val dueName = salaryMonthName(due)
             Card(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = i }.testTag("in_item")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(i.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(i.title + if (!i.active) " · " + stringResource(R.string.in_inactive) else "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(listOfNotNull(names[i.earner], stringResource(R.string.in_payday, i.payDay), if (i.gross > 0) stringResource(R.string.in_gross, ils(i.gross)) else null).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall)
-                    KeyValue(stringResource(R.string.in_expected), ils(i.expectedNet), strong = true)
-                    Text(when { got > 0 -> "✓ " + stringResource(R.string.in_arrived, ils(got)); late -> "⚠️ " + stringResource(R.string.in_late); else -> stringResource(R.string.in_waiting, i.payDay) },
-                        color = when { got > 0 -> MaterialTheme.colorScheme.tertiary; late -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
-                    if (got == 0.0 && !viewer.isChild) OutlinedButton(onClick = { arrived = i }) { Text(stringResource(R.string.in_mark_arrived)) }
+                    if (avg != null) KeyValue(stringResource(R.string.in_avg3), ils(avg), strong = true)
+                    else if (i.expectedNet > 0) KeyValue(stringResource(R.string.in_expected), ils(i.expectedNet), strong = true)
+                    if (i.active) {
+                        Text(when { got > 0 -> "✓ " + stringResource(R.string.in_month_arrived, dueName, ils(got)); late -> "⚠️ " + stringResource(R.string.in_month_late, dueName)
+                                else -> stringResource(R.string.in_month_waiting, dueName, "${payDate.dayOfMonth}/${payDate.monthValue}") },
+                            color = when { got > 0 -> MaterialTheme.colorScheme.tertiary; late -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+                        if (got == 0.0 && !viewer.isChild) OutlinedButton(onClick = { arrived = i }) { Text(stringResource(R.string.in_mark_arrived)) }
+                    } else Text(stringResource(R.string.in_inactive_help), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        // 2.7: this month's income by type — regular vs one-off — and one-offs still expected
+        item {
+            val thisMonth = entries.filter { it.income && YearMonth.from(it.date) == ym }
+            val planned by remember(viewer.familyId) { vm.planned(viewer.familyId) }.collectAsState(initial = emptyList())
+            val expected = planned.filter { it.deletedAt == null && it.status == "PLANNED" && it.parentId.isBlank() && Finance.isIncomeCat(it.category) }
+            SectionCard(stringResource(R.string.in_by_type)) {
+                if (thisMonth.isEmpty()) Text(stringResource(R.string.in_none_month), style = MaterialTheme.typography.bodySmall)
+                thisMonth.groupBy { Finance.mainCat(it.category).takeIf { k -> k in Finance.INCOME_KEYS } ?: "income_other" }.entries.sortedByDescending { it.value.sumOf { e -> e.amount } }.forEach { (k, v) ->
+                    KeyValue((if (k in Finance.REGULAR_INCOME) "🔁 " else "✨ ") + catLabel(k), ils(v.sumOf { it.amount }))
+                }
+                Text(stringResource(R.string.in_oneoff_help), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (expected.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(stringResource(R.string.in_expected_oneoffs), style = MaterialTheme.typography.labelLarge)
+                    expected.sortedBy { it.targetMonth }.forEach { p ->
+                        val m = runCatching { YearMonth.parse(p.targetMonth) }.getOrNull()
+                        KeyValue("💰 " + p.title + (m?.let { " · ${it.monthValue}/${it.year}" } ?: ""), ils(p.estimate))
+                    }
                 }
             }
         }
@@ -690,7 +746,10 @@ private fun IncomeSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -> 
     }
     editing?.let { i -> IncomeDialog(i, members.filter { it.deletedAt == null && it.role != "CHILD" }.map { it.userId to it.displayName }, onDismiss = { editing = null },
         onDelete = { vm.deleteIncome(i); editing = null }) { vm.saveIncome(it); editing = null } }
-    arrived?.let { i -> AmountDialog(stringResource(R.string.in_arrived_q, i.title), i.expectedNet, onDismiss = { arrived = null }) { v -> vm.salaryArrived(i, viewer.userId, v); arrived = null } }
+    arrived?.let { i ->
+        val due = Finance.expectedSalaryMonth(LocalDate.now(vm.zone), i.payDay)
+        AmountDialog(stringResource(R.string.in_arrived_q2, i.title, salaryMonthName(due)), Finance.sourceAverage(entries, i.title, i.earner, due) ?: i.expectedNet,
+            onDismiss = { arrived = null }) { v -> vm.salaryArrived(i, viewer.userId, v, due); arrived = null } }
 }
 
 @Composable
@@ -706,13 +765,17 @@ private fun IncomeDialog(i: IncomeSourceEntity, adults: List<Pair<String, String
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.in_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("in_title"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { adults.forEach { (id, n) -> FilterChip(earner == id, { earner = if (earner == id) "" else id }, { Text(n) }) } }
-                OutlinedTextField(net, { net = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.in_expected)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("in_net"))
+                OutlinedTextField(net, { net = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.in_expected_optional)) }, singleLine = true,
+                    supportingText = { Text(stringResource(R.string.in_expected_help)) },
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("in_net"))
                 OutlinedTextField(gross, { gross = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.in_gross_label)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(day, { day = it.filter(Char::isDigit).take(2) }, label = { Text(stringResource(R.string.in_payday_label)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) { Switch(active, { active = it }); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.in_active)) }
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(active, { active = it }); Spacer(Modifier.width(8.dp))
+                    Column { Text(stringResource(R.string.in_active)); Text(stringResource(R.string.in_active_help), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
         },
         confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
@@ -793,11 +856,11 @@ private fun CardDialog(card: CardInfo, onDismiss: () -> Unit, onDelete: (() -> U
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.cr_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(last4, { last4 = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.cr_last4)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("cr_last4"))
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("cr_last4"))
                 OutlinedTextField(day, { day = it.filter(Char::isDigit).take(2) }, label = { Text(stringResource(R.string.cr_billing_day)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(limit, { limit = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.cr_limit_label)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = { TextButton(enabled = last4.length == 4, onClick = { onSave(CardInfo(last4, name.trim(), (day.toIntOrNull() ?: 10).coerceIn(1, 31), parseNum(limit) ?: 0.0)) },
@@ -824,7 +887,7 @@ private fun RuleDialog(r: CardRule, cards: List<CardInfo>, onDismiss: () -> Unit
                     cards.forEach { c -> FilterChip(last4 == c.last4, { last4 = c.last4 }, { Text(c.name.ifBlank { "…" + c.last4 }) }) }
                 }
                 OutlinedTextField(max, { max = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.cr_max)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 if (action == "AUTO") {
                     Text(stringResource(R.string.cr_cat_help), style = MaterialTheme.typography.labelSmall)
                     CategoryPicker(cat.ifBlank { "other" }, includeSalary = false) { cat = it }

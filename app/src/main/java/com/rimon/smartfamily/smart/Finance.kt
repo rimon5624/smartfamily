@@ -91,9 +91,32 @@ object Finance {
     }
 
     // ------------------------------------------------------------------ budget analysis
-    data class Entry(val amount: Double, val category: String, val note: String, val date: LocalDate, val income: Boolean, val monthly: Boolean = false)
+    data class Entry(val amount: Double, val category: String, val note: String, val date: LocalDate, val income: Boolean, val monthly: Boolean = false,
+                     val forMonth: String = "", val payer: String = "")
 
     fun mainCat(k: String) = k.substringBefore('.')
+
+    /** 2.7 income categories (an income entry, or a planned one-off income, uses one of these). */
+    val INCOME_KEYS = listOf("salary", "bonus", "refund", "gift_in", "sale", "allowance", "rent_in", "income_other")
+    fun isIncomeCat(k: String) = mainCat(k) in INCOME_KEYS
+    /** Regular incomes; the rest are one-offs. */
+    val REGULAR_INCOME = setOf("salary", "allowance", "rent_in")
+
+    /** 2.7: the month a salary paid on [paid] is for: paid by the 15th → the month before. */
+    fun salaryMonthOf(paid: LocalDate): YearMonth = if (paid.dayOfMonth <= 15) YearMonth.from(paid).minusMonths(1) else YearMonth.from(paid)
+    /** The salary month of an entry: its own "for month" when set, otherwise worked out from the day it came in. */
+    fun salaryMonth(e: Entry): YearMonth = runCatching { YearMonth.parse(e.forMonth) }.getOrNull() ?: salaryMonthOf(e.date)
+    /** The salary month due around this month's pay day. */
+    fun expectedSalaryMonth(today: LocalDate, payDay: Int): YearMonth =
+        salaryMonthOf(today.withDayOfMonth(payDay.coerceIn(1, YearMonth.from(today).lengthOfMonth())))
+    /** Whether an income entry belongs to a regular income source (its name in the note, or the earner's salary). */
+    fun matchesSource(e: Entry, title: String, earner: String) =
+        e.income && ((title.isNotBlank() && e.note.contains(title, ignoreCase = true)) || (earner.isNotBlank() && e.payer == earner && mainCat(e.category) == "salary"))
+    /** Average of what a source really brought over the [n] salary months before [month] (months with nothing are skipped); null if none. */
+    fun sourceAverage(entries: List<Entry>, title: String, earner: String, month: YearMonth, n: Int = 3): Double? {
+        val sums = (1..n).map { k -> val m = month.minusMonths(k.toLong()); entries.filter { matchesSource(it, title, earner) && salaryMonth(it) == m }.sumOf { it.amount } }.filter { it > 0 }
+        return if (sums.isEmpty()) null else sums.average()
+    }
 
     /** Expenses of one month by main category; fixed monthly items count in every month. */
     fun byCategory(entries: List<Entry>, ym: YearMonth): Map<String, Double> =

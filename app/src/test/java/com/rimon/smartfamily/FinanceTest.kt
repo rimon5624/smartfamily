@@ -66,4 +66,23 @@ class FinanceTest {
         assertEquals(YearMonth.of(2041, 12), Finance.lastPayment(bd, 1, 180))
         assertEquals(YearMonth.of(2041, 12), Finance.lastPayment(bd, 15, 181))
     }
+
+    @Test fun salaryMonths() {
+        assertEquals(YearMonth.of(2026, 11), Finance.salaryMonthOf(LocalDate.parse("2026-12-10")))
+        assertEquals(YearMonth.of(2026, 12), Finance.salaryMonthOf(LocalDate.parse("2026-12-28")))
+        assertEquals(YearMonth.of(2026, 11), Finance.expectedSalaryMonth(LocalDate.parse("2026-12-03"), 10))
+        val e = Finance.Entry(9000.0, "salary", "x", LocalDate.parse("2026-12-10"), true, forMonth = "2026-10")
+        assertEquals(YearMonth.of(2026, 10), Finance.salaryMonth(e))
+    }
+
+    @Test fun learnedSalaryAverage() {
+        val list = listOf(
+            Finance.Entry(12000.0, "salary", "משכורת – בתיה", LocalDate.parse("2026-10-10"), true),
+            Finance.Entry(14000.0, "salary", "משכורת – בתיה", LocalDate.parse("2026-11-10"), true),
+            Finance.Entry(500.0, "gift_in", "מתנה", LocalDate.parse("2026-11-12"), true),
+        )
+        // salary for December's pay (Nov) → average of Sep (none), Oct... months before Nov: Oct (paid Nov 10) and Sep (paid Oct 10)
+        assertEquals(13000.0, Finance.sourceAverage(list, "משכורת – בתיה", "", YearMonth.of(2026, 11))!!, 0.01)
+        assertTrue(Finance.isIncomeCat("refund")); assertTrue(!Finance.isIncomeCat("food.super"))
+    }
 }

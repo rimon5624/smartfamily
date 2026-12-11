@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -190,6 +191,19 @@ class NewScreensWalkthroughTest {
             go("budget"); Thread.sleep(800)
             runCatching { compose.onAllNodesWithText(target.getString(R.string.cs_not_mine), substring = true).onFirst().performClick() }
             shot("34_budget_after_reject")
+            // 2.7: overall cap, add dialog (scrolled to the bottom), expected one-off income, settings
+            runBlocking {
+                c.db.budgetLimits().upsert(com.rimon.smartfamily.data.db.BudgetLimitEntity(id = "lim-total", familyId = fam, category = "total", monthly = 6000.0))
+                c.db.plannedExpenses().upsert(com.rimon.smartfamily.data.db.PlannedExpenseEntity(id = "pl-in", familyId = fam, title = "החזר מס", category = "refund", estimate = 4200.0,
+                    targetMonth = java.time.YearMonth.now().plusMonths(3).toString(), createdBy = c.settings.current().userId))
+            }
+            go("budget"); Thread.sleep(800); shot("36_budget_total_cap")
+            runCatching { compose.onNodeWithText(target.getString(R.string.budget_add)).performClick(); compose.waitUntil(5_000) { hasTag("budget_dialog") }
+                compose.onAllNodesWithText(target.getString(R.string.budget_income)).onLast().performClick()
+                compose.onNodeWithTag("budget_monthly").performScrollTo(); shot("37_budget_add_income_bottom")
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); Thread.sleep(400) }
+            go("finance/income"); runCatching { compose.onNodeWithTag("fin_income").performTouchInput { swipeUp() } }; shot("38_income_types")
+            go("finance/planned"); shot("39_planned_with_income")
             go("quickadd"); Thread.sleep(800)
             runCatching {
                 compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput("תוסיף חלב וביצים לרשימה ותזכיר לבדיקה מחר ב-8")

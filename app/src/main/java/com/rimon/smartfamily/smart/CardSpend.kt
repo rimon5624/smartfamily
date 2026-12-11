@@ -172,7 +172,7 @@ object CardSpend {
             val note = (base + listOfNotNull(if (ch.installments > 1) c.getString(R.string.cs_installment, n, ch.installments) else null)).joinToString(" · ")
             k.db.budgetEntrys().upsert(BudgetEntryEntity(id = id, familyId = fam, kind = if (income) "INCOME" else "EXPENSE", amount = each,
                 category = if (income) "salary" else ch.category.ifBlank { "other" }, note = note, date = start.plusMonths(i.toLong()).toInstant().toEpochMilli(),
-                payer = s.userId, createdBy = s.userId, dirty = true))
+                payer = s.userId, createdBy = s.userId, forMonth = if (income) Finance.salaryMonthOf(start.toLocalDate()).toString() else "", dirty = true))
             ids += id
         }
         SyncScheduler.requestSoon(c)

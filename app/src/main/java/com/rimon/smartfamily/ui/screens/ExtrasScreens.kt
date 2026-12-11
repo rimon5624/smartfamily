@@ -4,6 +4,7 @@ package com.rimon.smartfamily.ui.screens
 
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.LaunchedEffect
@@ -391,6 +392,16 @@ val BUDGET_CATS = listOf(
     "salary" to R.string.bcat_salary, "other" to R.string.bcat_other,
 )
 
+/** "נובמבר 2026". */
+fun salaryMonthName(m: java.time.YearMonth): String =
+    SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(Calendar.getInstance().apply { clear(); set(m.year, m.monthValue - 1, 1) }.time)
+
+/** 2.7 income categories (keys in Finance.INCOME_KEYS). */
+val INCOME_CATS = listOf(
+    "salary" to R.string.bcat_salary, "bonus" to R.string.icat_bonus, "refund" to R.string.icat_refund, "gift_in" to R.string.icat_gift,
+    "sale" to R.string.icat_sale, "allowance" to R.string.icat_allowance, "rent_in" to R.string.icat_rent, "income_other" to R.string.icat_other,
+)
+
 /** 2.6 sub-categories: stored as "main.sub" (e.g. "food.super"); totals and limits count by the main category. */
 val SUB_CATS: Map<String, List<Pair<String, Int>>> = mapOf(
     "food" to listOf("super" to R.string.bsub_super, "restaurant" to R.string.bsub_restaurant, "delivery" to R.string.bsub_delivery, "bakery" to R.string.bsub_bakery),
@@ -413,7 +424,7 @@ fun mainCat(k: String) = k.substringBefore('.')
 @Composable
 fun catLabel(k: String): String {
     val main = mainCat(k)
-    val m = stringResource(BUDGET_CATS.firstOrNull { it.first == main }?.second ?: R.string.bcat_other)
+    val m = stringResource((BUDGET_CATS + INCOME_CATS).firstOrNull { it.first == main }?.second ?: R.string.bcat_other)
     val sub = k.substringAfter('.', "").takeIf { it.isNotBlank() }?.let { sk -> SUB_CATS[main]?.firstOrNull { it.first == sk }?.second }
     return if (sub != null) m + " · " + stringResource(sub) else m
 }
@@ -421,13 +432,14 @@ fun catLabel(k: String): String {
 /** Main category chips, and the sub-categories of the chosen one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CategoryPicker(value: String, includeSalary: Boolean = true, onChange: (String) -> Unit) {
+fun CategoryPicker(value: String, includeSalary: Boolean = true, income: Boolean = false, onChange: (String) -> Unit) {
     val main = mainCat(value)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BUDGET_CATS.filter { includeSalary || it.first != "salary" }.forEach { (k, label) -> FilterChip(main == k, { onChange(k) }, { Text(stringResource(label)) }) }
+            // 2.7: an income picks from the income categories; an expense never shows them
+            (if (income) INCOME_CATS else BUDGET_CATS.filter { it.first != "salary" }).forEach { (k, label) -> FilterChip(main == k, { onChange(k) }, { Text(stringResource(label)) }) }
         }
-        SUB_CATS[main]?.let { subs ->
+        if (!income) SUB_CATS[main]?.let { subs ->
             Text(stringResource(R.string.bsub_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 subs.forEach { (sk, label) ->
@@ -503,6 +515,23 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                     val forecast = fixed + (expense - fixed) / day * dim
                     Text(stringResource(R.string.budget_forecast, money(forecast)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                 }
+                // 2.7: the overall monthly cap
+                val totalCap = limits.firstOrNull { it.category == "total" }?.monthly ?: 0.0
+                if (totalCap > 0) {
+                    val over = expense > totalCap
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(enabled = !viewer.isChild) { limitFor = "total" }.testTag("budget_total_cap")) {
+                        Row { Text("Σ " + stringResource(R.string.budget_total), Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.budget_total_of, money(expense), money(totalCap))) }
+                        LinearProgressIndicator(progress = { (expense / totalCap).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            color = if (over || expense >= totalCap * 0.8) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        if (isThisMonth && expense > 0) {
+                            val day = now.get(Calendar.DAY_OF_MONTH); val dim = now.getActualMaximum(Calendar.DAY_OF_MONTH)
+                            val fixed = entries.filter { it.kind == "EXPENSE" && it.monthly }.sumOf { it.amount }
+                            val f = fixed + (expense - fixed) / day * dim
+                            Text(if (f > totalCap) stringResource(R.string.budget_total_will_exceed, money(f - totalCap)) else stringResource(R.string.budget_total_left, money(totalCap - expense)),
+                                style = MaterialTheme.typography.labelMedium, color = if (f > totalCap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 val all by remember(viewer.familyId) { vm.allBudget(viewer.familyId) }.collectAsState(initial = emptyList())
                 val months = (5 downTo 0).map { back -> Calendar.getInstance().apply { clear(); set(year, month, 1); add(Calendar.MONTH, -back) } }
                 val sums = months.map { m ->
@@ -538,7 +567,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
             item {
                 androidx.compose.foundation.layout.FlowRow {
                     TextButton(enabled = !viewer.isChild, onClick = { receiptPick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("🧾 " + stringResource(R.string.receipt_scan)) }
-                    TextButton(enabled = !viewer.isChild, onClick = { limitFor = "food" }) { Text(stringResource(R.string.budget_set_limit)) }
+                    TextButton(enabled = !viewer.isChild, onClick = { limitFor = if (limits.any { it.category == "total" && it.monthly > 0 }) "food" else "total" }) { Text(stringResource(R.string.budget_set_limit)) }
                     TextButton(enabled = entries.isNotEmpty(), onClick = { exporter.launch("budget-%04d-%02d.csv".format(year, month + 1)) }) { Text(stringResource(R.string.budget_export)) }
                 }
                 SectionTitle(stringResource(R.string.budget_entries))
@@ -546,7 +575,8 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
             items(entries, key = { it.id }) { e ->
                 Row(Modifier.fillMaxWidth().clickable(enabled = !viewer.isChild) { editing = e }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(e.note.ifBlank { catLabel(e.category) })
+                        val sal = runCatching { java.time.YearMonth.parse(e.forMonth) }.getOrNull()
+                        Text(e.note.ifBlank { catLabel(e.category) } + if (sal != null) " · " + stringResource(R.string.bsal_for, salaryMonthName(sal)) else "")
                         Text((if (e.monthly) "🔁 " + stringResource(R.string.budget_monthly) + " · " else "") + dmy(e.date), style = MaterialTheme.typography.labelSmall)
                     }
                     Text((if (e.kind == "INCOME") "+" else "−") + money(e.amount), fontWeight = FontWeight.Bold,
@@ -570,28 +600,47 @@ private fun BudgetEntryDialog(e: BudgetEntryEntity, onDismiss: () -> Unit, onDel
     var note by remember { mutableStateOf(e.note) }
     var monthly by remember { mutableStateOf(e.monthly) }
     var date by remember { mutableStateOf(ymd.format(Date(e.date))) }
+    var forMonth by remember { mutableStateOf(runCatching { java.time.YearMonth.parse(e.forMonth) }.getOrNull()) }
+    val paidOn = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: java.time.LocalDate.now()
+    val salaryFor = forMonth ?: com.rimon.smartfamily.smart.Finance.salaryMonthOf(paidOn)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.budget_add)) },
         text = {
-            Column {
+            // 2.7: scrolls, so the date and the "every month" switch are always reachable
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("budget_dialog")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(kind == "EXPENSE", { kind = "EXPENSE" }, { Text(stringResource(R.string.budget_expense)) })
-                    FilterChip(kind == "INCOME", { kind = "INCOME"; if (cat == "other") cat = "salary" }, { Text(stringResource(R.string.budget_income)) })
+                    FilterChip(kind == "EXPENSE", { kind = "EXPENSE"; if (com.rimon.smartfamily.smart.Finance.isIncomeCat(cat)) cat = "other" }, { Text(stringResource(R.string.budget_expense)) })
+                    FilterChip(kind == "INCOME", { kind = "INCOME"; if (!com.rimon.smartfamily.smart.Finance.isIncomeCat(cat)) cat = "salary" }, { Text(stringResource(R.string.budget_income)) })
                 }
                 OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("₪") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.budget_note)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                CategoryPicker(cat) { cat = it }
+                CategoryPicker(cat, income = kind == "INCOME") { cat = it }
                 DateField(stringResource(R.string.budget_date), date, { date = it }, Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(monthly, { monthly = it }); Spacer(Modifier.size(8.dp)); Text(stringResource(R.string.budget_monthly))
+                if (kind == "INCOME" && mainCat(cat) == "salary") {
+                    // 2.7: the month the salary is for (paid by the 15th → the month before)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Text(stringResource(R.string.bsal_for_label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        IconButton(onClick = { forMonth = salaryFor.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, stringResource(R.string.bsal_prev)) }
+                        Text(salaryMonthName(salaryFor), style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("salary_month"))
+                        IconButton(onClick = { forMonth = salaryFor.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.bsal_next)) }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Switch(monthly, { monthly = it }, modifier = Modifier.testTag("budget_monthly")); Spacer(Modifier.size(8.dp))
+                    Column {
+                        Text(stringResource(if (kind == "INCOME") R.string.budget_monthly_in_title else R.string.budget_monthly_title), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(if (kind == "INCOME") R.string.budget_monthly_in_help else R.string.budget_monthly_help), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(enabled = (amount.toDoubleOrNull() ?: 0.0) > 0, onClick = {
                 onSave(e.copy(kind = kind, amount = amount.toDouble(), category = cat, note = note.trim(), monthly = monthly,
+                    forMonth = if (kind == "INCOME" && mainCat(cat) == "salary") salaryFor.toString() else "",
                     date = runCatching { ymd.parse(date)!!.time + 12 * 3_600_000L }.getOrDefault(e.date)))
             }) { Text(stringResource(R.string.save)) }
         },
@@ -613,7 +662,11 @@ private fun LimitDialog(initialCat: String, current: Double, onDismiss: () -> Un
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.budget_set_limit)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // 2.7: an overall cap for all expenses, then the categories
+                FilterChip(cat == "total", { cat = "total" }, { Text("Σ " + stringResource(R.string.budget_total)) }, modifier = Modifier.testTag("limit_total"))
+                Text(stringResource(R.string.budget_total_help), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.size(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BUDGET_CATS.filter { it.first != "salary" }.forEach { (k, label) -> FilterChip(cat == k, { cat = k }, { Text(stringResource(label)) }) }
                 }

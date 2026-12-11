@@ -39,6 +39,8 @@ data class AppSettings(
     val appLock: Boolean = false,
     val lockMinutes: Int = 1,
     val secureScreens: Boolean = false,
+    /** 2.7: sensitive screens (money, chat, secrets, documents) block screenshots by themselves; can be switched off. */
+    val secureSensitive: Boolean = true,
     /** AUTO = on for child accounts; ON / OFF force it on this phone. */
     val kidMode: String = "AUTO",
     val lastSeenVersion: String = "",
@@ -85,6 +87,7 @@ class SettingsStore(private val context: Context) {
         val appLock = booleanPreferencesKey("app_lock")
         val lockMinutes = androidx.datastore.preferences.core.intPreferencesKey("lock_minutes")
         val secureScreens = booleanPreferencesKey("secure_screens")
+        val secureSensitive = booleanPreferencesKey("secure_sensitive")
         val kidMode = stringPreferencesKey("kid_mode")
         val lastSeenVersion = stringPreferencesKey("last_seen_version")
         val updateChecks = booleanPreferencesKey("update_checks")
@@ -126,6 +129,7 @@ class SettingsStore(private val context: Context) {
         appLock = this[K.appLock] ?: false,
         lockMinutes = this[K.lockMinutes] ?: 1,
         secureScreens = this[K.secureScreens] ?: false,
+        secureSensitive = this[K.secureSensitive] ?: true,
         kidMode = this[K.kidMode] ?: "AUTO",
         lastSeenVersion = this[K.lastSeenVersion] ?: "",
         updateChecks = this[K.updateChecks] ?: true,
@@ -161,6 +165,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setAppLock(v: Boolean) = context.dataStore.edit { it[K.appLock] = v }
     suspend fun setLockMinutes(v: Int) = context.dataStore.edit { it[K.lockMinutes] = v }
     suspend fun setSecureScreens(v: Boolean) = context.dataStore.edit { it[K.secureScreens] = v }
+    suspend fun setSecureSensitive(v: Boolean) = context.dataStore.edit { it[K.secureSensitive] = v }
     suspend fun setKidMode(v: String) = context.dataStore.edit { it[K.kidMode] = v }
     suspend fun setLastSeenVersion(v: String) = context.dataStore.edit { it[K.lastSeenVersion] = v }
     suspend fun setUpdateChecks(v: Boolean) = context.dataStore.edit { it[K.updateChecks] = v }

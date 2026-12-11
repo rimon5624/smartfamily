@@ -27,11 +27,12 @@ object FinanceReminders {
         val fams = k.db.members().all().filter { it.userId == me && it.deletedAt == null && it.status == "ACTIVE" && Role.parse(it.role) != Role.CHILD }.map { it.familyId }.distinct()
         for (fam in fams) {
             val entries = k.db.budgetEntrys().allForFamily(fam).filter { it.deletedAt == null }
-                .map { Finance.Entry(it.amount, it.category, it.note, Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate(), it.kind == "INCOME", it.monthly) }
-            // limits
+                .map { Finance.Entry(it.amount, it.category, it.note, Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate(), it.kind == "INCOME", it.monthly, it.forMonth, it.payer) }
+            // limits (per category, and 2.7 "total" for all expenses)
             val byCat = Finance.byCategory(entries, ym)
+            val allSpent = Finance.total(entries, ym, false)
             k.db.budgetLimits().allForFamily(fam).filter { it.deletedAt == null && it.monthly > 0 }.forEach { l ->
-                val spent = byCat[l.category] ?: 0.0
+                val spent = if (l.category == "total") allSpent else byCat[l.category] ?: 0.0
                 val pct = (spent / l.monthly * 100).toInt()
                 val level = when { pct >= 100 -> 100; pct >= 80 -> 80; else -> 0 }
                 val key = "lim:$fam:${l.category}:$ym:$level"
@@ -45,14 +46,13 @@ object FinanceReminders {
             // salaries
             k.db.incomeSources().allActive().filter { it.familyId == fam }.forEach { i ->
                 if (today.dayOfMonth < (i.payDay + 2).coerceAtMost(ym.lengthOfMonth())) return@forEach
-                val got = k.db.budgetEntrys().allForFamily(fam).any { e ->
-                    e.deletedAt == null && e.kind == "INCOME" && YearMonth.from(Instant.ofEpochMilli(e.date).atZone(zone)) == ym &&
-                        (e.note.contains(i.title, true) || (i.earner.isNotBlank() && e.payer == i.earner && e.category == "salary"))
-                }
-                val key = "sal:${i.id}:$ym"
+                val due = Finance.expectedSalaryMonth(today, i.payDay)
+                val got = entries.any { Finance.matchesSource(it, i.title, i.earner) && Finance.salaryMonth(it) == due }
+                val key = "sal:${i.id}:$due"
                 if (!got && key !in sent) {
                     sent += key
-                    notify(c, c.getString(R.string.fr_salary_title), c.getString(R.string.fr_salary_body, i.title, i.payDay), 7450 + Math.floorMod(i.id.hashCode(), 20))
+                    val name = due.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, c.resources.configuration.locales[0]) + " " + due.year
+                    notify(c, c.getString(R.string.fr_salary_title), c.getString(R.string.fr_salary_body2, i.title, name, i.payDay), 7450 + Math.floorMod(i.id.hashCode(), 20))
                 }
             }
         }
@@ -60,6 +60,7 @@ object FinanceReminders {
     }
 
     private fun catName(k: String) = when (k) {
+        "total" -> R.string.budget_total
         "food" -> R.string.bcat_food; "home" -> R.string.bcat_home; "housing" -> R.string.bcat_housing; "bills" -> R.string.bcat_bills; "phone" -> R.string.bcat_phone
         "insurance" -> R.string.bcat_insurance; "kids" -> R.string.bcat_kids; "education" -> R.string.bcat_education; "car" -> R.string.bcat_car; "transit" -> R.string.bcat_transit
         "health" -> R.string.bcat_health; "beauty" -> R.string.bcat_beauty; "clothes" -> R.string.bcat_clothes; "fun" -> R.string.bcat_fun; "vacation" -> R.string.bcat_vacation

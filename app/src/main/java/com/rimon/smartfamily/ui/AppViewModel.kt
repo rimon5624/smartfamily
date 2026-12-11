@@ -202,6 +202,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAppLock(v: Boolean) = launchSafe { c.settings.setAppLock(v) }
     fun setLockMinutes(v: Int) = launchSafe { c.settings.setLockMinutes(v) }
     fun setSecureScreens(v: Boolean) = launchSafe { c.settings.setSecureScreens(v) }
+    fun setSecureSensitive(v: Boolean) = launchSafe { c.settings.setSecureSensitive(v) }
     fun setKidMode(v: String) = launchSafe { c.settings.setKidMode(v) }
     /** Owner or admin in at least one family (or no family yet): may see the cloud project details. */
     val canSeeCloudDetails = combine(c.db.people().observeAllActive(), c.settings.settings) { m, st ->

@@ -892,8 +892,8 @@
     <string name="lock_setting_sub">Fingerprint, face or the phone\'s PIN when the app opens</string>
     <string name="lock_now">Every time</string>
     <string name="lock_after">After %1$d min</string>
-    <string name="secure_setting">Block screenshots</string>
-    <string name="secure_setting_sub">Hides the app in recent apps and blocks screenshots and screen recording</string>
+    <string name="secure_setting">Block screenshots in the whole app</string>
+    <string name="secure_setting_sub">Hides the app in recent apps and blocks screenshots and screen recording on every screen</string>
     <string name="kid_setting">Kid mode</string>
     <string name="kid_setting_sub">Bigger buttons and text. Automatic = on for child accounts</string>
     <string name="kid_auto">Automatic</string>
@@ -906,7 +906,7 @@
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
-    <string name="whats_new_body">Mortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
+    <string name="whats_new_body">2.7: an overall monthly cap; income types (bonus, tax refund, gift…); expected one-off incomes in Planned; \"salary for\" a month and a salary amount learned from the last 3 months; the add dialog scrolls and explains \"every month\"; screenshots on sensitive screens can be allowed in Settings.\n\nMortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
 • Every card charge keeps its original SMS; rules add charges by themselves (with Undo) and \"my cards\" separate work cards.
 • Card billing cycles, monthly statements and installments.
 • Mortgage: tracks, repayment schedule, prime and CPI updated by themselves, early-repayment simulation.
@@ -2127,4 +2127,54 @@
     <string name="sec_mortgage">Mortgage</string>
     <string name="sec_planned">Planned expenses</string>
     <string name="undo_rejected">Rejected</string>
+    <!-- 2.7 -->
+    <string name="bsal_for">salary for %1$s</string>
+    <string name="bsal_for_label">Salary for</string>
+    <string name="bsal_next">Next month</string>
+    <string name="bsal_prev">Previous month</string>
+    <string name="budget_monthly_help">Counted in every month from this date, without adding it again (e.g. building committee). Off = a one-time expense.</string>
+    <string name="budget_monthly_in_help">Counted as income in every month from this date (e.g. child allowance). Off = a one-time income.</string>
+    <string name="budget_monthly_in_title">Fixed — comes every month</string>
+    <string name="budget_monthly_title">Fixed — repeats every month</string>
+    <string name="budget_total">All expenses</string>
+    <string name="budget_total_help">An overall cap for the month, on top of the categories.</string>
+    <string name="budget_total_left">%1$s left this month</string>
+    <string name="budget_total_near">All expenses are at %1$s%% of the monthly cap</string>
+    <string name="budget_total_of">%1$s of %2$s</string>
+    <string name="budget_total_over">All expenses passed the monthly cap (%1$s%%)</string>
+    <string name="budget_total_will_exceed">At this pace the month ends about %1$s over the cap</string>
+    <string name="fr_salary_body2">%1$s for %2$s was expected on the %3$d — it is not in the budget yet</string>
+    <string name="icat_allowance">Allowances (child allowance…)</string>
+    <string name="icat_bonus">Bonus / 13th salary</string>
+    <string name="icat_gift">Gift</string>
+    <string name="icat_other">Other income</string>
+    <string name="icat_refund">Tax refund / refund</string>
+    <string name="icat_rent">Rent received</string>
+    <string name="icat_sale">Sale (second-hand…)</string>
+    <string name="in_active_help">Off = kept for history (maternity leave, a job that ended): no reminders and not in the money flow.</string>
+    <string name="in_arrived_q2">%1$s for %2$s — how much arrived?</string>
+    <string name="in_avg3">Average of the last 3 months</string>
+    <string name="in_by_type">Income this month by type</string>
+    <string name="in_expected_help">Only until there is a history — then the average of the last 3 months is used.</string>
+    <string name="in_expected_oneoffs">One-off incomes still expected</string>
+    <string name="in_expected_optional">Expected net (optional)</string>
+    <string name="in_inactive">not active</string>
+    <string name="in_inactive_help">Not active — no reminders, not in the money flow.</string>
+    <string name="in_month_arrived">Salary for %1$s arrived: %2$s</string>
+    <string name="in_month_late">Salary for %1$s is not in yet — later than usual</string>
+    <string name="in_month_waiting">Salary for %1$s expected on %2$s</string>
+    <string name="in_none_month">No income recorded this month yet.</string>
+    <string name="in_oneoff_help">🔁 regular · ✨ one-off. A one-off income (bonus, tax refund, gift) is added in the budget as an income; an expected one is added in Planned.</string>
+    <string name="pl_idea_bonus">Bonus</string>
+    <string name="pl_idea_gift">Gift</string>
+    <string name="pl_idea_refund">Tax refund</string>
+    <string name="pl_idea_sale">Selling something</string>
+    <string name="pl_income_estimate">Expected amount</string>
+    <string name="pl_income_expected">One-off incomes expected</string>
+    <string name="pl_mark_received">Received</string>
+    <string name="pl_received">Received %1$s</string>
+    <string name="pl_received_msg">Added to this month\'s income</string>
+    <string name="pl_received_q">%1$s — how much was received?</string>
+    <string name="secure_sensitive_setting">Block screenshots on sensitive screens</string>
+    <string name="secure_sensitive_setting_sub">Money, chat, secrets and documents block screenshots even when the setting above is off. Turn off to allow screenshots there.</string>
 </resources>

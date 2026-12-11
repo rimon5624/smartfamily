@@ -48,7 +48,7 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     fun bills(familyId: String) = c.db.recurringPayments().observeForFamily(familyId)
     fun members(familyId: String) = c.families.observeMembers(familyId)
 
-    fun toFinance(e: BudgetEntryEntity) = Finance.Entry(e.amount, e.category, e.note, Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate(), e.kind == "INCOME", e.monthly)
+    fun toFinance(e: BudgetEntryEntity) = Finance.Entry(e.amount, e.category, e.note, Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate(), e.kind == "INCOME", e.monthly, e.forMonth, e.payer)
 
     // ---------------------------------------------------------------- planned one-off expenses
     fun newPlanned(familyId: String, userId: String, parentId: String = "") =
@@ -64,10 +64,11 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     fun markDone(p: PlannedExpenseEntity, actual: Double, userId: String) = launchSafe {
         val t = now()
         c.db.plannedExpenses().upsert(p.copy(status = "DONE", actual = actual, doneAt = t, updatedAt = t, dirty = true))
-        if (actual > 0) c.db.budgetEntrys().upsert(BudgetEntryEntity(id = UUID.randomUUID().toString(), familyId = p.familyId, kind = "EXPENSE", amount = actual,
+        val income = Finance.isIncomeCat(p.category)
+        if (actual > 0) c.db.budgetEntrys().upsert(BudgetEntryEntity(id = UUID.randomUUID().toString(), familyId = p.familyId, kind = if (income) "INCOME" else "EXPENSE", amount = actual,
             category = p.category, note = p.title, date = t, payer = userId, createdBy = userId, dirty = true))
         changed()
-        _messages.tryEmit(UiMessage.Res(R.string.pl_done_msg))
+        _messages.tryEmit(UiMessage.Res(if (income) R.string.pl_received_msg else R.string.pl_done_msg))
     }
 
     // ---------------------------------------------------------------- mortgage
@@ -116,9 +117,9 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     fun setMaaser(on: Boolean, pct: Double) { prefs.edit().putBoolean("maaser", on).putFloat("maaser_pct", pct.toFloat()).apply(); maaserOn.value = on; maaserPercent.value = pct }
 
     /** "The salary arrived" in one tap: an income entry of the expected amount, today. */
-    fun salaryArrived(i: IncomeSourceEntity, userId: String, amount: Double) = launchSafe {
+    fun salaryArrived(i: IncomeSourceEntity, userId: String, amount: Double, forMonth: java.time.YearMonth) = launchSafe {
         c.db.budgetEntrys().upsert(BudgetEntryEntity(id = UUID.randomUUID().toString(), familyId = i.familyId, kind = "INCOME", amount = amount, category = "salary",
-            note = i.title, date = now(), payer = i.earner.ifBlank { userId }, createdBy = userId, dirty = true))
+            note = i.title, date = now(), payer = i.earner.ifBlank { userId }, createdBy = userId, forMonth = forMonth.toString(), dirty = true))
         changed()
     }
 

@@ -182,6 +182,12 @@ fun SettingsScreen(
                 trailing = { Switch(checked = settings.secureScreens, onCheckedChange = { vm.setSecureScreens(it) }) },
             )
             InfoRow(
+                title = stringResource(R.string.secure_sensitive_setting),
+                subtitle = stringResource(R.string.secure_sensitive_setting_sub),
+                leading = { Spacer(Modifier.size(24.dp)) },
+                trailing = { Switch(checked = settings.secureSensitive, onCheckedChange = { vm.setSecureSensitive(it) }, modifier = Modifier.testTag("secure_sensitive")) },
+            )
+            InfoRow(
                 title = stringResource(R.string.kid_setting),
                 subtitle = stringResource(R.string.kid_setting_sub),
                 leading = { Spacer(Modifier.size(24.dp)) },

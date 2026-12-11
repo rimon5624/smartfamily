@@ -888,8 +888,8 @@
     <string name="lock_setting_sub">טביעת אצבע, זיהוי פנים או קוד הטלפון בכל פתיחה</string>
     <string name="lock_now">בכל פעם</string>
     <string name="lock_after">אחרי %1$d דק\'</string>
-    <string name="secure_setting">חסימת צילומי מסך</string>
-    <string name="secure_setting_sub">מסתיר את האפליקציה במסך האפליקציות האחרונות וחוסם צילום והקלטת מסך</string>
+    <string name="secure_setting">חסימת צילומי מסך בכל האפליקציה</string>
+    <string name="secure_setting_sub">מסתיר את האפליקציה במסך האפליקציות האחרונות וחוסם צילום והקלטת מסך בכל המסכים</string>
     <string name="kid_setting">מצב ילדים</string>
     <string name="kid_setting_sub">כפתורים וטקסט גדולים יותר. אוטומטי = פעיל בחשבונות ילדים</string>
     <string name="kid_auto">אוטומטי</string>
@@ -902,7 +902,7 @@
     <string name="update_download">הורדה</string>
     <string name="update_later">אחר כך</string>
     <string name="whats_new_title">מה חדש בגרסה %1$s</string>
-    <string name="whats_new_body">משכנתא: מקלידים את חודש התשלום האחרון כמו בדוח הבנק — מספר התשלומים שנותרו מחושב לבד.\n\nהכסף נהיה חכם יותר:
+    <string name="whats_new_body">2.7: תקרה חודשית כללית; סוגי הכנסה (בונוס, החזר מס, מתנה…); הכנסות חד-פעמיות צפויות ב\"הוצאות מתוכננות\"; \"משכורת לחודש\" וסכום משכורת שנלמד מ-3 החודשים האחרונים; חלון ההוספה נגלל ומסביר מה זה \"כל חודש\"; אפשר לאפשר צילום מסך במסכים רגישים בהגדרות.\n\nמשכנתא: מקלידים את חודש התשלום האחרון כמו בדוח הבנק — מספר התשלומים שנותרו מחושב לבד.\n\nהכסף נהיה חכם יותר:
 • כל חיוב כרטיס שומר את ה-SMS המקורי; חוקים מוסיפים חיובים לבד (עם ביטול), ו\"הכרטיסים שלי\" מפרידים כרטיסי עבודה.
 • מחזורי חיוב אשראי, סך חודשי ותשלומים.
 • משכנתא: מסלולים, לוח סילוקין, פריים ומדד שמתעדכנים לבד, סימולציית פירעון מוקדם.
@@ -2123,4 +2123,54 @@
     <string name="sec_mortgage">משכנתא</string>
     <string name="sec_planned">הוצאות מתוכננות</string>
     <string name="undo_rejected">נדחה</string>
+    <!-- 2.7 -->
+    <string name="bsal_for">משכורת %1$s</string>
+    <string name="bsal_for_label">משכורת לחודש</string>
+    <string name="bsal_next">חודש הבא</string>
+    <string name="bsal_prev">חודש קודם</string>
+    <string name="budget_monthly_help">נספרת בכל חודש מהתאריך הזה, בלי להוסיף מחדש (למשל ועד בית). כבוי = הוצאה חד-פעמית.</string>
+    <string name="budget_monthly_in_help">נספרת כהכנסה בכל חודש מהתאריך הזה (למשל קצבת ילדים). כבוי = הכנסה חד-פעמית.</string>
+    <string name="budget_monthly_in_title">קבועה — נכנסת כל חודש</string>
+    <string name="budget_monthly_title">קבועה — חוזרת כל חודש</string>
+    <string name="budget_total">כל ההוצאות</string>
+    <string name="budget_total_help">תקרה כללית לחודש, בנוסף לתקרות הקטגוריות.</string>
+    <string name="budget_total_left">נשארו %1$s החודש</string>
+    <string name="budget_total_near">כל ההוצאות הגיעו ל-%1$s%% מהתקרה החודשית</string>
+    <string name="budget_total_of">%1$s מתוך %2$s</string>
+    <string name="budget_total_over">כל ההוצאות עברו את התקרה החודשית (%1$s%%)</string>
+    <string name="budget_total_will_exceed">בקצב הזה החודש ייגמר בחריגה של כ-%1$s</string>
+    <string name="fr_salary_body2">%1$s ל%2$s הייתה צפויה ב-%3$d לחודש — עוד לא רשומה בתקציב</string>
+    <string name="icat_allowance">קצבאות (קצבת ילדים…)</string>
+    <string name="icat_bonus">בונוס / משכורת 13</string>
+    <string name="icat_gift">מתנה</string>
+    <string name="icat_other">הכנסה אחרת</string>
+    <string name="icat_refund">החזר מס / החזר</string>
+    <string name="icat_rent">שכירות שמתקבלת</string>
+    <string name="icat_sale">מכירה (יד 2…)</string>
+    <string name="in_active_help">כבוי = נשמר להיסטוריה (חופשת לידה, עבודה שהסתיימה): בלי תזכורות ולא בתזרים.</string>
+    <string name="in_arrived_q2">%1$s ל%2$s — כמה נכנס?</string>
+    <string name="in_avg3">ממוצע 3 החודשים האחרונים</string>
+    <string name="in_by_type">הכנסות החודש לפי סוג</string>
+    <string name="in_expected_help">רק עד שיש היסטוריה — אחר כך משתמשים בממוצע 3 החודשים האחרונים.</string>
+    <string name="in_expected_oneoffs">הכנסות חד-פעמיות שעוד צפויות</string>
+    <string name="in_expected_optional">נטו צפוי (לא חובה)</string>
+    <string name="in_inactive">לא פעילה</string>
+    <string name="in_inactive_help">לא פעילה — בלי תזכורות ולא בתזרים.</string>
+    <string name="in_month_arrived">משכורת %1$s נכנסה: %2$s</string>
+    <string name="in_month_late">משכורת %1$s עוד לא נכנסה — מאוחר מהרגיל</string>
+    <string name="in_month_waiting">משכורת %1$s צפויה ב-%2$s</string>
+    <string name="in_none_month">עוד לא נרשמו הכנסות החודש.</string>
+    <string name="in_oneoff_help">🔁 קבועה · ✨ חד-פעמית. הכנסה חד-פעמית (בונוס, החזר מס, מתנה) מוסיפים בתקציב כהכנסה; הכנסה צפויה — ב\"הוצאות מתוכננות\".</string>
+    <string name="pl_idea_bonus">בונוס</string>
+    <string name="pl_idea_gift">מתנה</string>
+    <string name="pl_idea_refund">החזר מס</string>
+    <string name="pl_idea_sale">מכירה של משהו</string>
+    <string name="pl_income_estimate">סכום צפוי</string>
+    <string name="pl_income_expected">הכנסות חד-פעמיות צפויות</string>
+    <string name="pl_mark_received">התקבל</string>
+    <string name="pl_received">התקבלו %1$s</string>
+    <string name="pl_received_msg">נוסף להכנסות החודש</string>
+    <string name="pl_received_q">%1$s — כמה התקבל?</string>
+    <string name="secure_sensitive_setting">חסימת צילומי מסך במסכים רגישים</string>
+    <string name="secure_sensitive_setting_sub">כסף, צ\'אט, סודות ומסמכים חוסמים צילום מסך גם כשההגדרה שלמעלה כבויה. כבו כדי לאפשר שם צילום מסך.</string>
 </resources>

@@ -113,11 +113,20 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = e.date }
         val spent = repo.month(e.familyId, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH)).first()
             .filter { it.kind == "EXPENSE" && com.rimon.smartfamily.ui.screens.mainCat(it.category) == com.rimon.smartfamily.ui.screens.mainCat(e.category) }.sumOf { it.amount }
-        val limit = repo.limits(e.familyId).first().firstOrNull { it.category == com.rimon.smartfamily.ui.screens.mainCat(e.category) }?.monthly ?: 0.0
-        if (limit <= 0) return@launchSafe
-        val pct = (spent / limit * 100).toInt()
+        val limits = repo.limits(e.familyId).first()
+        val limit = limits.firstOrNull { it.category == com.rimon.smartfamily.ui.screens.mainCat(e.category) }?.monthly ?: 0.0
+        val pct = if (limit > 0) (spent / limit * 100).toInt() else 0
         if (pct >= 100) _messages.tryEmit(UiMessage.Res(R.string.budget_over, "$pct"))
         else if (pct >= 80) _messages.tryEmit(UiMessage.Res(R.string.budget_near, "$pct"))
+        else {
+            // 2.7: the overall monthly cap
+            val total = limits.firstOrNull { it.category == "total" }?.monthly ?: 0.0
+            if (total <= 0) return@launchSafe
+            val all = repo.month(e.familyId, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH)).first().filter { it.kind == "EXPENSE" }.sumOf { it.amount }
+            val tp = (all / total * 100).toInt()
+            if (tp >= 100) _messages.tryEmit(UiMessage.Res(R.string.budget_total_over, "$tp"))
+            else if (tp >= 80) _messages.tryEmit(UiMessage.Res(R.string.budget_total_near, "$tp"))
+        }
     }
 
     fun allBudget(familyId: String) = c.db.budgetEntrys().observeForFamily(familyId)
