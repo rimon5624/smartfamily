@@ -490,6 +490,7 @@ private fun MortgageSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -
                     if (t.kind == "PRIME" && prime == null) Text("⚠️ " + stringResource(R.string.mg_prime_missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.clickable(enabled = !viewer.isChild) { editRate = "prime" })
                     Text(stringResource(kindLabel(t.kind)) + " · " + "%.2f%%".format(c.yearlyRate) + " · " + stringResource(R.string.mg_months_left, c.months) +
+                        (runCatching { Finance.lastPayment(LocalDate.parse(t.balanceDate), t.payDay, t.monthsLeft) }.getOrNull()?.let { " (" + stringResource(R.string.mg_until, "${it.monthValue}/${it.year}") + ")" } ?: "") +
                         " · " + stringResource(if (t.method == "EQUAL_PRINCIPAL") R.string.mg_equal_principal else R.string.mg_spitzer), style = MaterialTheme.typography.bodySmall)
                     KeyValue(stringResource(R.string.mg_payment), ils(Finance.payment(c)), strong = true)
                     KeyValue(stringResource(R.string.mg_balance), ils(c.balance))
@@ -563,6 +564,9 @@ private fun TrackDialog(t: MortgageTrackEntity, prime: Double?, onDismiss: () ->
     var date by remember { mutableStateOf(t.balanceDate) }
     var rate by remember { mutableStateOf(if (t.rate != 0.0) t.rate.toString() else "") }
     var months by remember { mutableStateOf(if (t.monthsLeft > 0) t.monthsLeft.toString() else "") }
+    // 2.6.1: the last payment month is typed (as in the bank's report); the number of payments is worked out from it
+    var byEnd by remember { mutableStateOf(true) }
+    var end by remember { mutableStateOf(runCatching { if (t.monthsLeft > 0) Finance.lastPayment(LocalDate.parse(t.balanceDate), t.payDay, t.monthsLeft).let { "%02d/%d".format(it.monthValue, it.year) } else "" }.getOrDefault("")) }
     var method by remember { mutableStateOf(t.method) }
     var day by remember { mutableStateOf(t.payDay.toString()) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.mg_edit)) },
@@ -579,8 +583,24 @@ private fun TrackDialog(t: MortgageTrackEntity, prime: Double?, onDismiss: () ->
                     label = { Text(stringResource(if (kind == "PRIME") R.string.mg_margin else R.string.mg_rate)) }, singleLine = true,
                     supportingText = { if (kind == "PRIME") Text(stringResource(R.string.mg_margin_help, prime?.let { "%.2f".format(it) } ?: "—")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("mg_rate"))
-                OutlinedTextField(months, { months = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.mg_months)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_months"))
+                val bd = runCatching { LocalDate.parse(date) }.getOrNull() ?: LocalDate.now()
+                val pd = (day.toIntOrNull() ?: 1).coerceIn(1, 28)
+                val endYm = Regex("^(\\d{1,2})/(\\d{4})$").find(end.trim())?.let { m -> runCatching { YearMonth.of(m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull() }
+                if (byEnd) {
+                    LaunchedEffect(endYm, bd, pd) { months = endYm?.let { Finance.paymentsUntil(bd, pd, it).takeIf { n -> n > 0 }?.toString() } ?: "" }
+                    OutlinedTextField(end, { end = it.filter { c -> c.isDigit() || c == '/' }.take(7) }, label = { Text(stringResource(R.string.mg_end_month)) }, singleLine = true,
+                        isError = end.isNotBlank() && months.isBlank(),
+                        supportingText = { Text(if (months.isNotBlank()) stringResource(R.string.mg_end_count, months.toInt()) else stringResource(R.string.mg_end_hint)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_end"))
+                } else {
+                    OutlinedTextField(months, { months = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.mg_months)) }, singleLine = true,
+                        supportingText = { months.toIntOrNull()?.takeIf { it > 0 }?.let { n -> val l = Finance.lastPayment(bd, pd, n); Text(stringResource(R.string.mg_end_is, "%02d/%d".format(l.monthValue, l.year))) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("mg_months"))
+                }
+                TextButton(onClick = {
+                    if (!byEnd) months.toIntOrNull()?.takeIf { it > 0 }?.let { n -> val l = Finance.lastPayment(bd, pd, n); end = "%02d/%d".format(l.monthValue, l.year) }
+                    byEnd = !byEnd
+                }, modifier = Modifier.testTag("mg_end_toggle")) { Text(stringResource(if (byEnd) R.string.mg_by_count else R.string.mg_by_end)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(method == "SPITZER", { method = "SPITZER" }, { Text(stringResource(R.string.mg_spitzer)) })
                     FilterChip(method == "EQUAL_PRINCIPAL", { method = "EQUAL_PRINCIPAL" }, { Text(stringResource(R.string.mg_equal_principal)) })

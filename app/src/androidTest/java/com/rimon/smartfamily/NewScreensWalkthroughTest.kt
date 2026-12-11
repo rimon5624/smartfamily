@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
@@ -180,6 +182,9 @@ class NewScreensWalkthroughTest {
             go("finance/mortgage"); Thread.sleep(2500); shot("30_mortgage")
             runCatching { compose.onNodeWithTag("fin_mortgage").performTouchInput { swipeUp(); swipeUp() } }
             runCatching { compose.onNodeWithTag("mg_prepay_amount").performTextInput("100000") }; shot("31_mortgage_prepay")
+            runCatching { compose.onNodeWithTag("mg_prepay_amount").performTouchInput { swipeDown(); swipeDown(); swipeDown() } }
+            runCatching { compose.onAllNodesWithTag("mg_track")[0].performClick(); compose.waitUntil(5_000) { hasTag("mg_end") }; compose.onNodeWithTag("mg_end").performScrollTo(); shot("35_mortgage_end_month")
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); Thread.sleep(400) }
             go("finance/income"); shot("32_income")
             go("finance/cards"); shot("33_cards")
             go("budget"); Thread.sleep(800)

@@ -55,4 +55,15 @@ class FinanceTest {
         assertEquals(500.0, Finance.maaserOpen(10_000.0, 500.0, 10.0), 0.001)
         assertEquals(25, Finance.savingsRate(20_000.0, 15_000.0))
     }
+
+    @Test fun endMonthAndPayments() {
+        val bd = LocalDate.parse("2026-12-11")
+        // pay day still ahead this month → December counts
+        assertEquals(1, Finance.paymentsUntil(bd, 15, YearMonth.of(2026, 12)))
+        assertEquals(181, Finance.paymentsUntil(bd, 15, YearMonth.of(2041, 12)))
+        // pay day already passed → first payment in January
+        assertEquals(180, Finance.paymentsUntil(bd, 1, YearMonth.of(2041, 12)))
+        assertEquals(YearMonth.of(2041, 12), Finance.lastPayment(bd, 1, 180))
+        assertEquals(YearMonth.of(2041, 12), Finance.lastPayment(bd, 15, 181))
+    }
 }

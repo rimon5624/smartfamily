@@ -906,7 +906,7 @@
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
-    <string name="whats_new_body">Money got smarter:
+    <string name="whats_new_body">Mortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
 • Every card charge keeps its original SMS; rules add charges by themselves (with Undo) and \"my cards\" separate work cards.
 • Card billing cycles, monthly statements and installments.
 • Mortgage: tracks, repayment schedule, prime and CPI updated by themselves, early-repayment simulation.
@@ -2041,6 +2041,13 @@
     <string name="mg_lower">Lower the payment</string>
     <string name="mg_margin">Margin over prime (%, may be negative)</string>
     <string name="mg_margin_help">Prime today: %1$s%%</string>
+    <string name="mg_end_month">Last payment (MM/YYYY)</string>
+    <string name="mg_end_count">= %1$d payments left</string>
+    <string name="mg_end_hint">As in the bank\'s report, e.g. 06/2041</string>
+    <string name="mg_end_is">Last payment: %1$s</string>
+    <string name="mg_by_count">I know the number of payments instead</string>
+    <string name="mg_by_end">I know the last payment month instead</string>
+    <string name="mg_until">until %1$s</string>
     <string name="mg_months">Payments left</string>
     <string name="mg_months_left">%1$d payments left</string>
     <string name="mg_name">Name (e.g. Prime track)</string>

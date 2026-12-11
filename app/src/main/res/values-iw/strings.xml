@@ -902,7 +902,7 @@
     <string name="update_download">הורדה</string>
     <string name="update_later">אחר כך</string>
     <string name="whats_new_title">מה חדש בגרסה %1$s</string>
-    <string name="whats_new_body">הכסף נהיה חכם יותר:
+    <string name="whats_new_body">משכנתא: מקלידים את חודש התשלום האחרון כמו בדוח הבנק — מספר התשלומים שנותרו מחושב לבד.\n\nהכסף נהיה חכם יותר:
 • כל חיוב כרטיס שומר את ה-SMS המקורי; חוקים מוסיפים חיובים לבד (עם ביטול), ו\"הכרטיסים שלי\" מפרידים כרטיסי עבודה.
 • מחזורי חיוב אשראי, סך חודשי ותשלומים.
 • משכנתא: מסלולים, לוח סילוקין, פריים ומדד שמתעדכנים לבד, סימולציית פירעון מוקדם.
@@ -2037,6 +2037,13 @@
     <string name="mg_lower">הקטנת ההחזר</string>
     <string name="mg_margin">מרווח מהפריים (%, יכול להיות שלילי)</string>
     <string name="mg_margin_help">הפריים היום: %1$s%%</string>
+    <string name="mg_end_month">חודש התשלום האחרון (MM/YYYY)</string>
+    <string name="mg_end_count">= נותרו %1$d תשלומים</string>
+    <string name="mg_end_hint">כמו בדוח הבנק, למשל 06/2041</string>
+    <string name="mg_end_is">תשלום אחרון: %1$s</string>
+    <string name="mg_by_count">אני יודע דווקא את מספר התשלומים</string>
+    <string name="mg_by_end">אני יודע דווקא את חודש הסיום</string>
+    <string name="mg_until">עד %1$s</string>
     <string name="mg_months">תשלומים שנותרו</string>
     <string name="mg_months_left">נותרו %1$d תשלומים</string>
     <string name="mg_name">שם (למשל מסלול פריים)</string>

@@ -70,7 +70,20 @@ object Finance {
         ((today.year - from.year) * 12 + (today.monthValue - from.monthValue)).coerceAtLeast(0)
 
     /** Rolls a track forward from its balance date to today (payments made in between). */
-    fun rollForward(t: Track, paymentsMade: Int): Track {
+    /** The month of the first payment after the balance date (this month if the pay day is still ahead). */
+    private fun firstPayment(balanceDate: LocalDate, payDay: Int): YearMonth =
+        YearMonth.from(balanceDate).let { if (payDay > balanceDate.dayOfMonth) it else it.plusMonths(1) }
+
+    /** 2.6.1: payments left from the balance date up to and including the last payment month. */
+    fun paymentsUntil(balanceDate: LocalDate, payDay: Int, last: YearMonth): Int {
+        val f = firstPayment(balanceDate, payDay)
+        return ((last.year - f.year) * 12 + (last.monthValue - f.monthValue) + 1).coerceAtLeast(0)
+    }
+
+    /** 2.6.1: the month of the last payment, from the number of payments left at the balance date. */
+    fun lastPayment(balanceDate: LocalDate, payDay: Int, months: Int): YearMonth = firstPayment(balanceDate, payDay).plusMonths((months - 1).toLong().coerceAtLeast(0))
+
+t: Track, paymentsMade: Int): Track {
         if (paymentsMade <= 0) return t
         val rows = schedule(t)
         val last = rows.getOrNull(paymentsMade - 1) ?: return t.copy(balance = 0.0, months = 0)
