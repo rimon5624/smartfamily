@@ -187,10 +187,10 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
     LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { ym = if (yearView) ym.minusYears(1) else ym.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) }
+                IconButton(onClick = { ym = if (yearView) ym.minusYears(1) else ym.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) }
                 Text(if (yearView) ym.year.toString() else ym.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + " " + ym.year,
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { ym = if (yearView) ym.plusYears(1) else ym.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) }
+                IconButton(onClick = { ym = if (yearView) ym.plusYears(1) else ym.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(!yearView, { yearView = false }, { Text(stringResource(R.string.an_month)) })

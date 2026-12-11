@@ -625,9 +625,9 @@ private fun BudgetEntryDialog(e: BudgetEntryEntity, onDismiss: () -> Unit, onDel
                     // 2.7: the month the salary is for (paid by the 15th → the month before)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Text(stringResource(R.string.bsal_for_label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        IconButton(onClick = { forMonth = salaryFor.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, stringResource(R.string.bsal_prev)) }
+                        IconButton(onClick = { forMonth = salaryFor.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.bsal_prev)) }
                         Text(salaryMonthName(salaryFor), style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("salary_month"))
-                        IconButton(onClick = { forMonth = salaryFor.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.bsal_next)) }
+                        IconButton(onClick = { forMonth = salaryFor.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, stringResource(R.string.bsal_next)) }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
