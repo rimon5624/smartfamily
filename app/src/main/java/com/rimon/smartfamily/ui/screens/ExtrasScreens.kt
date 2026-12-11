@@ -481,7 +481,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
     }
 
     ScreenScaffold(stringResource(R.string.mod_budget), R.string.help_budget, onBack, busy,
-        fab = { if (!viewer.isChild) ExtendedFloatingActionButton(onClick = { editing = vm.newEntry(viewer.familyId, viewer.userId, dayInMonth) }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(stringResource(R.string.budget_add)) }) }) { pad ->
+        fab = { if (!viewer.isChild) ExtendedFloatingActionButton(modifier = Modifier.testTag("budget_fab"), onClick = { editing = vm.newEntry(viewer.familyId, viewer.userId, dayInMonth) }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(stringResource(R.string.budget_add)) }) }) { pad ->
         LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 2.5: card charges read from SMS, waiting for "Add" / "Not mine"
             if (!viewer.isChild) item { CardChargesSection(vm, viewer, onCards) }
@@ -509,10 +509,15 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                 }
                 // BUD-3 forecast and 6-month comparison
                 val isThisMonth = year == now.get(Calendar.YEAR) && month == now.get(Calendar.MONTH)
+                val allForForecast by remember(viewer.familyId) { vm.allBudget(viewer.familyId) }.collectAsState(initial = emptyList())
+                // 2.7: the same forecast as the analysis screen — today's pace blended with the 3-month habit
+                val forecast = remember(allForForecast) {
+                    val z = java.time.ZoneId.systemDefault()
+                    com.rimon.smartfamily.smart.Finance.forecast(allForForecast.filter { it.deletedAt == null }.map {
+                        com.rimon.smartfamily.smart.Finance.Entry(it.amount, it.category, it.note, java.time.Instant.ofEpochMilli(it.date).atZone(z).toLocalDate(), it.kind == "INCOME", it.monthly)
+                    }, java.time.LocalDate.now(z), 0.0, 0.0)
+                }
                 if (isThisMonth && expense > 0) {
-                    val day = now.get(Calendar.DAY_OF_MONTH); val dim = now.getActualMaximum(Calendar.DAY_OF_MONTH)
-                    val fixed = entries.filter { it.kind == "EXPENSE" && it.monthly }.sumOf { it.amount }
-                    val forecast = fixed + (expense - fixed) / day * dim
                     Text(stringResource(R.string.budget_forecast, money(forecast)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                 }
                 // 2.7: the overall monthly cap
@@ -524,9 +529,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                         LinearProgressIndicator(progress = { (expense / totalCap).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             color = if (over || expense >= totalCap * 0.8) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                         if (isThisMonth && expense > 0) {
-                            val day = now.get(Calendar.DAY_OF_MONTH); val dim = now.getActualMaximum(Calendar.DAY_OF_MONTH)
-                            val fixed = entries.filter { it.kind == "EXPENSE" && it.monthly }.sumOf { it.amount }
-                            val f = fixed + (expense - fixed) / day * dim
+                            val f = maxOf(forecast, expense)
                             Text(if (f > totalCap) stringResource(R.string.budget_total_will_exceed, money(f - totalCap)) else stringResource(R.string.budget_total_left, money(totalCap - expense)),
                                 style = MaterialTheme.typography.labelMedium, color = if (f > totalCap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }

@@ -198,7 +198,9 @@ class NewScreensWalkthroughTest {
                     targetMonth = java.time.YearMonth.now().plusMonths(3).toString(), createdBy = c.settings.current().userId))
             }
             go("budget"); Thread.sleep(800); shot("36_budget_total_cap")
-            runCatching { compose.onNodeWithText(target.getString(R.string.budget_add)).performClick(); compose.waitUntil(5_000) { hasTag("budget_dialog") }
+            runCatching {
+                if (hasTag("budget_fab")) compose.onNodeWithTag("budget_fab").performClick() else compose.onAllNodesWithText(str(R.string.budget_add)).onFirst().performClick()
+                compose.waitUntil(5_000) { hasTag("budget_dialog") }
                 compose.onAllNodesWithText(target.getString(R.string.budget_income)).onLast().performClick()
                 compose.onNodeWithTag("budget_monthly").performScrollTo(); shot("37_budget_add_income_bottom")
                 InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); Thread.sleep(400) }
