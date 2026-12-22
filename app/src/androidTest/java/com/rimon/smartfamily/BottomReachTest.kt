@@ -70,11 +70,12 @@ class BottomReachTest {
     private fun check(prefix: String) {
         val problems = mutableListOf<String>()
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
-            var navInset = 0; var winH = 0; var top = 0
+            var navInset = 0; var winH = 0; var top = 0; var ime = -1
             sc.onActivity { a ->
                 val ins = ViewCompat.getRootWindowInsets(a.window.decorView)
                 navInset = ins?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
                 winH = a.window.decorView.height
+                ime = ins?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: -1
                 top = ins?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
             }
             assertTrue("3-button navigation should be on (bottom inset $navInset)", navInset > 0)
@@ -103,7 +104,7 @@ class BottomReachTest {
                 if (fab != null && barTop != null) {
                     val gap = (barTop - fab.boundsInWindow.bottom) / inst.targetContext.resources.displayMetrics.density
                     // the bar's items start a little below the bar's own top
-                    if (gap > 34) problems += "$r: an empty strip of ${gap.toInt()}dp above the bar"
+                    if (gap > 34) problems += "$r: an empty strip of ${gap.toInt()}dp above the bar [win $winH nav $navInset ime $ime bar $barTop fab ${fab.boundsInWindow} area ${nodes.firstOrNull { (it.config.getOrNull(SemanticsProperties.TestTag) ?: "").startsWith("fin_") }?.boundsInWindow}]"
                 }
                 // 2.8: and nothing is drawn under the clock
                 val under = nodes.filter { n -> !n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.isNullOrBlank() && n.boundsInWindow.height > 0 && n.boundsInWindow.bottom > 2 && n.boundsInWindow.top < top - 2 }

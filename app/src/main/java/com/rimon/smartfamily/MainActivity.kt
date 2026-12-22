@@ -401,7 +401,10 @@ private fun MainNav(vm: AppViewModel) {
         androidx.compose.runtime.CompositionLocalProvider(com.rimon.smartfamily.ui.components.LocalChatEntry provides chatEntry) {
         // 2.3: a screen without the bottom bar ends above the phone's own navigation buttons (3-button phones), so the
         // last line of every screen can be scrolled into view; with the bar, the bar already takes that space.
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (!showBar || imeVisible) Modifier.navigationBarsPadding() else Modifier).imePadding()) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()
+            // 2.8: the keyboard's inset only while there is a keyboard — some phones report the height of the navigation
+            // buttons as a "keyboard" when it is closed, which left an empty strip above the bar
+            .then(when { imeVisible -> Modifier.navigationBarsPadding().imePadding(); !showBar -> Modifier.navigationBarsPadding(); else -> Modifier })) {
         // 2.2: the app opens on the first tab of the bar (by default "Home") once the family is known
         var openedFirstTab by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(famId, barItems.firstOrNull()) {
