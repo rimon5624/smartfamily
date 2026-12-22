@@ -96,7 +96,7 @@ fun PricesScreen(vm: PriceViewModel, viewer: Viewer, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { checking = false }) { Text(stringResource(R.string.close)) } },
         )
     }
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         SfTopAppBar(
             title = { Text(stringResource(R.string.mod_prices)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },

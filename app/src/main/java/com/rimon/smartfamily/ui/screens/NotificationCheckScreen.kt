@@ -87,7 +87,7 @@ fun NotificationCheckScreen(vm: AppViewModel, onBack: () -> Unit) {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         SfTopAppBar(title = { Text(stringResource(R.string.nc_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } })
     }) { inner ->

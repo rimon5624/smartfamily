@@ -282,7 +282,7 @@ fun CalendarScreen(vm: HomeLifeViewModel, viewer: Viewer, settings: AppSettings?
     val icsPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importIcs(uri, viewer.familyId, viewer.userId)
     }
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = {
@@ -388,7 +388,7 @@ private fun ViewSwitch(view: String, heb: Boolean, onView: (String) -> Unit, onB
     Column(Modifier.padding(horizontal = 8.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             views.forEachIndexed { i, (k, l) ->
-                SegmentedButton(selected = view == k, onClick = { onView(k) }, shape = SegmentedButtonDefaults.itemShape(i, views.size), label = { Text(stringResource(l), maxLines = 1, fontSize = 12.sp) })
+                SegmentedButton(selected = view == k, icon = {}, onClick = { onView(k) }, shape = SegmentedButtonDefaults.itemShape(i, views.size), label = { Text(stringResource(l), maxLines = 1, fontSize = 12.sp) })
             }
         }
         if (view == "MONTH" || view == "YEAR") Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -104,7 +104,7 @@ fun SharingScreen(vm: ShareViewModel, familyId: String, isAdmin: Boolean, onBack
     var creating by remember { mutableStateOf(false) }
     val incoming = shares.filter { it.targetFamilyId == familyId }
     val outgoing = shares.filter { it.familyId == familyId }
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.share_title)) },

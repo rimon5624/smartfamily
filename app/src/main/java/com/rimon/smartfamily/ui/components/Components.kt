@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -119,6 +120,16 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(top = 20.dp, bottom = 8.dp),
     )
+}
+
+/**
+ * 2.8: the insets every screen inside the main navigation keeps for itself: the clock on top and the sides.
+ * The bottom belongs to the main screen (the bar, or the phone's navigation buttons); counting it here again left an empty strip above the bar.
+ */
+@Composable
+fun screenInsets(): androidx.compose.foundation.layout.WindowInsets {
+    val sides = androidx.compose.foundation.layout.WindowInsetsSides
+    return androidx.compose.material3.ScaffoldDefaults.contentWindowInsets.only(sides.Top + sides.Horizontal)
 }
 
 /** UX: every screen has a Help button in its top bar. */

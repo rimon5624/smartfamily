@@ -100,7 +100,7 @@ fun AiSettingsScreen(vm: ShoppingViewModel, currentModel: String, privacyMode: B
         is GeminiClient.Check.Other -> false to c.message
     }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.ai_title)) },

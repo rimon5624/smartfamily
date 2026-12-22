@@ -64,7 +64,7 @@ class BottomReachTest {
     @Test fun everyScreenFitsWithLargeText() {
         val phys = Regex("(\\d+)").find(inst.uiAutomation.executeShellCommand("wm density").let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText() })?.value?.toIntOrNull() ?: 420
         shell("settings put system font_scale 1.3"); shell("wm density ${(phys * 1.15).toInt()}")
-        try { check("B_") } finally { shell("settings put system font_scale 1.0"); shell("wm density reset") }
+        try { check("big_") } finally { shell("settings put system font_scale 1.0"); shell("wm density reset") }
     }
 
     private fun check(prefix: String) {
@@ -98,6 +98,13 @@ class BottomReachTest {
                     text.isNotBlank() && !tag.startsWith("nav_") && n.boundsInWindow.height > 0 &&
                         n.boundsInWindow.top < limit - 2 && n.boundsInWindow.bottom > limit + 2 && n.boundsInWindow.top < winH
                 }.map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString { t -> t.text }.orEmpty().take(30) }
+                // 2.8: no empty strip above the bar: the "add" button sits right over it (16dp)
+                val fab = nodes.firstOrNull { (it.config.getOrNull(SemanticsProperties.TestTag) ?: "") in setOf("budget_fab", "fin_fab") }
+                if (fab != null && barTop != null) {
+                    val gap = (barTop - fab.boundsInWindow.bottom) / inst.targetContext.resources.displayMetrics.density
+                    // the bar's items start a little below the bar's own top
+                    if (gap > 34) problems += "$r: an empty strip of ${gap.toInt()}dp above the bar"
+                }
                 // 2.8: and nothing is drawn under the clock
                 val under = nodes.filter { n -> !n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.isNullOrBlank() && n.boundsInWindow.height > 0 && n.boundsInWindow.bottom > 2 && n.boundsInWindow.top < top - 2 }
                     .map { "under the clock: " + it.config.getOrNull(SemanticsProperties.Text)?.joinToString { t -> t.text }.orEmpty().take(30) }

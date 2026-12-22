@@ -91,7 +91,7 @@ fun ShoppingListsScreen(vm: ShoppingViewModel, viewer: Viewer, onBack: () -> Uni
     val defaultName = stringResource(R.string.shop_default_list)
     LaunchedEffect(viewer.familyId) { vm.ensureDefaultList(viewer.familyId, defaultName) }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.shop_title)) },
@@ -219,7 +219,7 @@ fun ShoppingListScreen(vm: ShoppingViewModel, viewer: Viewer, listId: String, on
         frequent.filter { it.everyDays in 2..60 && it.name.trim().lowercase() !in onList && now - it.last >= it.everyDays * 86_400_000L * 0.9 }.take(8)
     }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(l?.name.orEmpty()) },

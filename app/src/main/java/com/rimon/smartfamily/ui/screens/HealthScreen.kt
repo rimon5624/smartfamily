@@ -186,7 +186,7 @@ fun HealthScreen(isAdmin: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit)
         )
     }
 
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         SfTopAppBar(title = { Text(stringResource(R.string.hl_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
             actions = { IconButton(onClick = { tick++ }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.hl_refresh)) } })

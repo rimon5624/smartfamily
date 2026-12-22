@@ -93,7 +93,7 @@ fun InventoryScreen(vm: ShoppingViewModel, viewer: Viewer, onBack: () -> Unit) {
     fun isChametz(n: String) = chametzWords.any { n.contains(it, ignoreCase = true) }
     val shown = all.filter { (location == null || it.location == location) && (!chametz || isChametz(it.name)) }.let { l -> if (chametz) l.sortedByDescending { it.quantity } else l }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.inv_title)) },

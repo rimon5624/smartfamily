@@ -106,7 +106,7 @@ fun SettingsScreen(
     var editingName by remember { mutableStateOf(false) }
     val settings = s ?: return
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         modifier = Modifier.padding(padding),
         topBar = {
             SfTopAppBar(title = { Text(stringResource(R.string.settings_title)) }, actions = { HelpButton(R.string.help_settings) })
@@ -391,7 +391,7 @@ private fun ClickRow(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubScreen(title: String, onBack: () -> Unit, busy: Boolean, content: @Composable () -> Unit) {
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(title) },

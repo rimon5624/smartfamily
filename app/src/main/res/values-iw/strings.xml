@@ -295,7 +295,7 @@
     <string name="notif_channel_expiry">תזכורות תפוגה</string>
     <string name="notif_expiry_title">%1$d פריטים עומדים לפוג</string>
     <string name="inv_alerts">תזכורות תפוגה</string>
-    <string name="inv_alerts_sub">התראה יומית על מזון שפג תוקפו בתוך 3 ימים</string>
+    <string name="inv_alerts_sub">פעם אחת 3 ימים לפני שמוצר פג, ופעם אחת ביום עצמו</string>
 
     <!-- AI services (0.2) -->
     <string name="ai_title">שירותי AI</string>

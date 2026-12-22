@@ -105,7 +105,7 @@ private fun money(v: Double) = "\u2066" + (if (v < 0) "−" else "") + "₪" + S
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScreenScaffold(title: String, help: Int, onBack: () -> Unit, busy: Boolean, fab: (@Composable () -> Unit)? = null, actions: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(title) },

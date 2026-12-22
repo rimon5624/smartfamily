@@ -162,7 +162,7 @@ fun ParcelsScreen(vm: ParcelsViewModel, viewer: Viewer, onBack: () -> Unit, onSe
     val captureOn = ParcelInbox.smsOn(context) || ParcelNotificationListener.enabled(context)
     fun name(u: String) = members.firstOrNull { it.userId == u }?.displayName?.ifBlank { null } ?: if (u == viewer.userId) context.getString(R.string.pc_me) else "?"
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.pc_title)) },

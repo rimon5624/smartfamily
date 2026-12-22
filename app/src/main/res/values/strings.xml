@@ -299,7 +299,7 @@
     <string name="notif_channel_expiry">Expiry reminders</string>
     <string name="notif_expiry_title">%1$d items expire soon</string>
     <string name="inv_alerts">Expiry reminders</string>
-    <string name="inv_alerts_sub">A daily notification for food that expires within 3 days</string>
+    <string name="inv_alerts_sub">Once 3 days before a product expires, and once on the day itself</string>
 
     <!-- AI services (0.2) -->
     <string name="ai_title">AI services</string>

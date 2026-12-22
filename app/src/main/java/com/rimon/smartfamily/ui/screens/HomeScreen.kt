@@ -88,7 +88,7 @@ fun HomeScreen(
         if (fam == null) flowOf(emptyList()) else vm.members(fam.id)
     }.collectAsState(initial = emptyList())
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         modifier = Modifier.padding(padding),
         topBar = {
             SfTopAppBar(

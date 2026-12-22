@@ -93,7 +93,7 @@ fun ParcelSetupScreen(vm: ParcelsViewModel, onBack: () -> Unit) {
     val nearOk = tick >= 0 && ParcelNearby.hasPermissions(context)
     fun appInfo() = runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         SfTopAppBar(title = { Text(stringResource(R.string.pc_setup_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } })
     }) { inner ->

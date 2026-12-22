@@ -263,7 +263,7 @@ fun SearchScreen(vm: AssistantViewModel, viewer: Viewer, onBack: () -> Unit, onO
     var q by rememberSaveable { mutableStateOf("") }
     val hits by vm.hits.collectAsState()
     LaunchedEffect(q) { delay(250); vm.search(viewer.familyId, q) }
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         SfTopAppBar(
             title = {
                 OutlinedTextField(q, { q = it }, placeholder = { Text(stringResource(R.string.search_all)) }, leadingIcon = { Icon(Icons.Outlined.Search, null) },

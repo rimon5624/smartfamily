@@ -54,7 +54,7 @@ fun TranscriptionScreen(hebrew: Boolean, onBack: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { delay(1500); tick++ } }
     val unsupported = remember { LocalWhisper.unsupported() }
 
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         SfTopAppBar(title = { Text(stringResource(R.string.tr_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } })
     }) { inner ->

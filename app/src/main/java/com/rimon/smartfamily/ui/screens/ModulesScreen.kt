@@ -52,7 +52,7 @@ fun ModulesScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit) {
     val me by remember(familyId, uid) { vm.myMembership(familyId, uid) }.collectAsState(initial = null)
     val canManage = me?.let { Role.parse(it.role).canManage } == true
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.modules_title)) },

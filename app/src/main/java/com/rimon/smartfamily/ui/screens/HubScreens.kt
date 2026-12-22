@@ -88,7 +88,7 @@ fun HubScreen(
 ) {
     val sel = sections.firstOrNull { it.key == selectedKey } ?: sections.firstOrNull()
     val help = androidx.compose.runtime.remember(sel?.key) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         topBar = {
             Column {
@@ -236,7 +236,7 @@ fun EmptyArea(hub: Hub, states: List<com.rimon.smartfamily.data.repo.ModuleState
 @Composable
 fun FeaturesScreen(states: List<com.rimon.smartfamily.data.repo.ModuleState>, canManage: Boolean, onBack: () -> Unit,
                    onSet: (com.rimon.smartfamily.model.AppModule, Boolean, Boolean) -> Unit) {
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         com.rimon.smartfamily.ui.components.SfTopAppBar(
             title = { Text(stringResource(R.string.modules_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },

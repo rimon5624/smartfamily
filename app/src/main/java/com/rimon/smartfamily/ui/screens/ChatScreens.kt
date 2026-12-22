@@ -151,7 +151,7 @@ fun ChatListScreen(vm: ChatViewModel, viewer: Viewer, onBack: () -> Unit, onOpen
         if (vm.signedIn && iAmMember) vm.prepare(viewer.familyId, active.map { it.userId })
     }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.chat_title)) },
@@ -316,7 +316,7 @@ fun ChatScreen(vm: ChatViewModel, viewer: Viewer, chatId: String, onBack: () -> 
     }
     val others = c.members.split(',').filter { it.isNotBlank() && it != viewer.userId }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = {

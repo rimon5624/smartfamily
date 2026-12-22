@@ -119,7 +119,7 @@ fun ChoresScreen(vm: HomeLifeViewModel, viewer: Viewer, cityKey: String, onBack:
     }
     val busyToday by remember(viewer.familyId) { vm.eventsToday(viewer.familyId) }.collectAsState(initial = 0)
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.chores_title)) },

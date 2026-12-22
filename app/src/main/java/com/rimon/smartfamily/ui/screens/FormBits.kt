@@ -66,7 +66,7 @@ import java.time.ZoneOffset
 @Composable
 fun ModuleScaffold(title: String, help: Int, onBack: () -> Unit, tabs: List<String> = emptyList(), tab: Int = 0, onTab: (Int) -> Unit = {},
                    fabLabel: String? = null, onFab: () -> Unit = {}, content: LazyListScope.() -> Unit) {
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(title) },

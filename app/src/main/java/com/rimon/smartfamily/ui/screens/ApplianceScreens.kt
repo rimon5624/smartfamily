@@ -124,7 +124,7 @@ fun AppliancesScreen(vm: ApplianceViewModel, viewer: Viewer, onBack: () -> Unit,
     var adding by remember { mutableStateOf<ApplianceEntity?>(null) }
     LaunchedEffect(list.map { it.id + it.externalId }) { list.filter { it.ecosystem.isNotEmpty() }.forEach { vm.refreshLive(it) } }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.apl_title)) },
@@ -266,7 +266,7 @@ fun ApplianceDetailScreen(vm: ApplianceViewModel, viewer: Viewer, id: String, on
     }
     LaunchedEffect(a.id, a.externalId) { if (a.ecosystem.isNotEmpty()) vm.liveLoop(a) }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(a.name) },
@@ -728,7 +728,7 @@ fun SmartHomeScreen(vm: ApplianceViewModel, clientId: String, onBack: () -> Unit
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(code) { while (code != null) { now = System.currentTimeMillis(); delay(1000) } }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.sh_title)) },

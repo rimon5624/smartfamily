@@ -122,7 +122,7 @@ fun KitchenScreen(
     val imported by vm.imported.collectAsStateWithLifecycle()
     LaunchedEffect(imported) { imported?.let { vm.clearImported(); onOpenRecipe(it.id) } }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(R.string.kit_title)) },
@@ -297,7 +297,7 @@ fun RecipeDetailScreen(vm: KitchenViewModel, viewer: Viewer, recipeId: String, o
     val mine = ratings.firstOrNull { it.userId == viewer.userId }?.stars ?: 0
     val avg = if (ratings.isEmpty()) 0.0 else ratings.map { it.stars }.average()
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(recipe.title) },
@@ -426,7 +426,7 @@ fun RecipeEditScreen(vm: KitchenViewModel, viewer: Viewer, recipeId: String, onD
             loaded = true
         }
     }
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(stringResource(if (recipeId == "new") R.string.rec_new else R.string.rec_edit)) },
@@ -499,7 +499,7 @@ fun CookingScreen(vm: KitchenViewModel, recipeId: String, onBack: () -> Unit) {
     // RCP-13: hands-free – say "next" / "back" (הבא / חזור) while cooking
     VoiceCommands(listening, onNext = { index = (index + 1).coerceAtMost(steps.lastIndex.coerceAtLeast(0)) }, onBack = { index = (index - 1).coerceAtLeast(0) })
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(recipe.title) },

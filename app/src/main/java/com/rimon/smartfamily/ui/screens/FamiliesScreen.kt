@@ -82,7 +82,7 @@ fun FamiliesScreen(vm: AppViewModel, padding: PaddingValues, onOpen: (String) ->
     var creating by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         modifier = Modifier.padding(padding),
         topBar = {
             SfTopAppBar(
@@ -201,7 +201,7 @@ fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, o
     val clipboard = LocalClipboardManager.current
     val f = family
 
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = {
             SfTopAppBar(
                 title = { Text(f?.name.orEmpty()) },
@@ -443,7 +443,7 @@ fun AuditScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit) {
     val rows by androidx.compose.runtime.produceState<List<AppViewModel.AuditRow>?>(null, familyId) { value = vm.audit(familyId) }
     val names = members.associate { it.userId to it.displayName }
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
-    androidx.compose.material3.Scaffold(topBar = {
+    androidx.compose.material3.Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), topBar = {
         androidx.compose.material3.TopAppBar(
             title = { Text(stringResource(R.string.audit_title)) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },

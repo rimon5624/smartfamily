@@ -99,7 +99,7 @@ fun FinanceScreen(vm: FinanceViewModel, viewer: Viewer, key: String, onBack: () 
     com.rimon.smartfamily.security.SensitiveScreen()
     val title = stringResource(when (key) { "planned" -> R.string.sec_planned; "mortgage" -> R.string.sec_mortgage; "income" -> R.string.sec_income; "cards" -> R.string.sec_cards; else -> R.string.sec_analysis })
     var fab by remember { mutableStateOf<(() -> Unit)?>(null) }
-    Scaffold(
+    Scaffold(contentWindowInsets = com.rimon.smartfamily.ui.components.screenInsets(), 
         topBar = { SfTopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } }) },
         floatingActionButton = { fab?.let { f -> if (!viewer.isChild) ExtendedFloatingActionButton(onClick = f, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(stringResource(R.string.fin_add)) }, modifier = Modifier.testTag("fin_fab")) } },
     ) { inner ->

@@ -52,7 +52,7 @@ fun AliasDialog(a: MerchantAlias, onDismiss: () -> Unit, onDelete: (() -> Unit)?
                 OutlinedTextField(contains, { contains = it }, label = { Text(stringResource(R.string.al_contains)) }, supportingText = { Text(stringResource(R.string.al_contains_help)) },
                     modifier = Modifier.fillMaxWidth().testTag("al_contains"))
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.al_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("al_name"))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Switch(withCat, { withCat = it }); Text(stringResource(R.string.al_with_cat), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (withCat) CategoryPicker(cat, includeSalary = false) { cat = it }
