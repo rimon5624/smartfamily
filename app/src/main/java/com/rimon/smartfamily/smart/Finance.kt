@@ -92,7 +92,27 @@ object Finance {
 
     // ------------------------------------------------------------------ budget analysis
     data class Entry(val amount: Double, val category: String, val note: String, val date: LocalDate, val income: Boolean, val monthly: Boolean = false,
-                     val forMonth: String = "", val payer: String = "")
+                     val forMonth: String = "", val payer: String = "", val until: String = "")
+
+    /** Whether an entry counts in [ym]: its own month, or — for a fixed one — every month from its first to its last (2.8, "until"). */
+    fun inMonth(e: Entry, ym: YearMonth): Boolean {
+        val first = YearMonth.from(e.date)
+        if (!e.monthly) return first == ym
+        return !first.isAfter(ym) && (e.until.isBlank() || ym.toString() <= e.until)
+    }
+
+    /** 2.8: a year's total up to this month — a fixed entry must not count in months that have not come yet. */
+    fun yearTotal(entries: List<Entry>, year: Int, today: LocalDate, income: Boolean): Double =
+        monthsSoFar(year, today).sumOf { total(entries, it, income) }
+    fun yearOf(entries: List<Entry>, year: Int, today: LocalDate, category: String): Double =
+        monthsSoFar(year, today).sumOf { byCategory(entries, it)[category] ?: 0.0 }
+    fun monthsSoFar(year: Int, today: LocalDate): List<YearMonth> = (1..12).map { YearMonth.of(year, it) }.filter { !it.isAfter(YearMonth.from(today)) }
+
+    /** 2.8: the date of a bill inside [ym] (null = not in this month), from its next date and its period in months. */
+    fun billDateIn(next: LocalDate, periodMonths: Int, ym: YearMonth): LocalDate? {
+        val diff = (ym.year - next.year) * 12 + (ym.monthValue - next.monthValue)
+        return if (diff % periodMonths == 0) ym.atDay(next.dayOfMonth.coerceAtMost(ym.lengthOfMonth())) else null
+    }
 
     fun mainCat(k: String) = k.substringBefore('.')
 
@@ -120,11 +140,11 @@ object Finance {
 
     /** Expenses of one month by main category; fixed monthly items count in every month. */
     fun byCategory(entries: List<Entry>, ym: YearMonth): Map<String, Double> =
-        entries.filter { !it.income && (it.monthly && !YearMonth.from(it.date).isAfter(ym) || YearMonth.from(it.date) == ym) }
+        entries.filter { !it.income && inMonth(it, ym) }
             .groupBy { mainCat(it.category) }.mapValues { e -> e.value.sumOf { it.amount } }
 
     fun total(entries: List<Entry>, ym: YearMonth, income: Boolean): Double =
-        entries.filter { it.income == income && (it.monthly && !YearMonth.from(it.date).isAfter(ym) || YearMonth.from(it.date) == ym) }.sumOf { it.amount }
+        entries.filter { it.income == income && inMonth(it, ym) }.sumOf { it.amount }
 
     /** Average by category over the [n] months before [ym]. */
     fun average(entries: List<Entry>, ym: YearMonth, n: Int = 3): Map<String, Double> {
@@ -150,7 +170,7 @@ object Finance {
     fun forecast(entries: List<Entry>, today: LocalDate, fixedStillToCome: Double, plannedThisMonth: Double): Double {
         val ym = YearMonth.from(today)
         val sofar = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) == ym }.sumOf { it.amount }
-        val fixed = entries.filter { !it.income && it.monthly && !YearMonth.from(it.date).isAfter(ym) }.sumOf { it.amount }
+        val fixed = entries.filter { !it.income && it.monthly && inMonth(it, ym) }.sumOf { it.amount }
         val pace = sofar / today.dayOfMonth.coerceAtLeast(1) * ym.lengthOfMonth()
         // blend today's pace with the 3-month habit: early in the month the habit weighs more (lumpy spending)
         val habit = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) in (1..3).map { ym.minusMonths(it.toLong()) } }.sumOf { it.amount } / 3

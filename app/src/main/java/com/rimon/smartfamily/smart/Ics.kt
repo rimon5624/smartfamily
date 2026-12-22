@@ -48,17 +48,20 @@ object Ics {
         return sb.append("END:VCALENDAR\r\n").toString()
     }
 
-    data class Parsed(val title: String, val start: Long, val end: Long, val allDay: Boolean, val location: String, val note: String, val recurrence: String)
+    data class Parsed(val title: String, val start: Long, val end: Long, val allDay: Boolean, val location: String, val note: String, val recurrence: String, val until: Long = 0L)
 
     fun parse(text: String): List<Parsed> {
         // unfold continuation lines
         val lines = text.replace("\r\n ", "").replace("\n ", "").replace("\r\n\t", "").lines()
         val out = mutableListOf<Parsed>()
         var cur: MutableMap<String, String>? = null
+        var skip = false
         for (raw in lines) {
             val line = raw.trimEnd('\r')
             when {
-                line == "BEGIN:VEVENT" -> cur = mutableMapOf()
+                line == "BEGIN:VEVENT" -> { cur = mutableMapOf(); skip = false }
+                cur != null && line.startsWith("BEGIN:") -> skip = true     // an alarm inside an event has its own DESCRIPTION
+                skip -> if (line.startsWith("END:") && line != "END:VEVENT") skip = false
                 line == "END:VEVENT" -> { cur?.let { toParsed(it)?.let(out::add) }; cur = null }
                 cur != null && ':' in line -> {
                     val key = line.substringBefore(':'); val value = line.substringAfter(':')
@@ -90,11 +93,19 @@ object Ics {
         val rec = when {
             "FREQ=DAILY" in rr -> "DAILY"; "FREQ=WEEKLY" in rr -> "WEEKLY"; "FREQ=MONTHLY" in rr -> "MONTHLY"; "FREQ=YEARLY" in rr -> "YEARLY"; else -> "NONE"
         }
-        return Parsed(unesc(m["SUMMARY"].orEmpty()).ifBlank { "—" }, start, end, allDay, unesc(m["LOCATION"].orEmpty()), unesc(m["DESCRIPTION"].orEmpty()), rec)
+        // 2.8: a repeat that ended must stop (UNTIL=… or COUNT=…)
+        fun part(k: String) = Regex("(?:^|;)$k=([^;]+)").find(rr)?.groupValues?.get(1)
+        val until = part("UNTIL")?.let { v -> time(v, if (v.length == 8) "VALUE=DATE" else "")?.first?.let { t -> if (v.length == 8) t + 86_399_000L else t } }
+            ?: part("COUNT")?.toIntOrNull()?.let { n ->
+                val field = when (rec) { "WEEKLY" -> java.util.Calendar.WEEK_OF_YEAR; "MONTHLY" -> java.util.Calendar.MONTH; "YEARLY" -> java.util.Calendar.YEAR; else -> return@let null }
+                val days = part("BYDAY")?.split(',')?.size?.takeIf { rec == "WEEKLY" } ?: 1
+                java.util.Calendar.getInstance(TimeZone.getTimeZone("Asia/Jerusalem")).apply { timeInMillis = start; add(field, ((n - 1) / days) * (part("INTERVAL")?.toIntOrNull() ?: 1)) }.timeInMillis
+            } ?: 0L
+        return Parsed(unesc(m["SUMMARY"].orEmpty()).ifBlank { "—" }, start, end, allDay, unesc(m["LOCATION"].orEmpty()), unesc(m["DESCRIPTION"].orEmpty()), rec, until)
     }
 
     fun toEntity(p: Parsed, familyId: String, owner: String) = EventEntity(
         id = UUID.randomUUID().toString(), familyId = familyId, title = p.title, startAt = p.start, endAt = p.end, allDay = p.allDay,
-        recurrence = p.recurrence, location = p.location, note = p.note, ownerId = owner, source = "ics",
+        recurrence = p.recurrence, location = p.location, note = p.note, ownerId = owner, source = "ics", untilAt = p.until,
     )
 }

@@ -51,6 +51,9 @@ interface FamilyDateDao : FamilyDateDaoBase {
 
 @Dao
 interface EventDao : EventDaoBase {
+    /** Events that came from a calendar file or address, deleted ones too. */
+    @Query("SELECT * FROM events WHERE familyId = :familyId AND source = 'ics'")
+    suspend fun fromCalendars(familyId: String): List<EventEntity>
     @Query("SELECT * FROM events WHERE deletedAt IS NULL")
     suspend fun allActive(): List<EventEntity>
 }
@@ -207,10 +210,13 @@ interface TripItemDao : TripItemDaoBase {
 
 @Dao
 interface BudgetEntryDao : BudgetEntryDaoBase {
+    @Query("SELECT id FROM budget_entries WHERE deletedAt IS NOT NULL")
+    suspend fun deletedIds(): List<String>
     @Query("SELECT * FROM budget_entries WHERE familyId = :familyId AND deletedAt IS NULL")
     suspend fun allForFamily(familyId: String): List<BudgetEntryEntity>
-    @Query("SELECT * FROM budget_entries WHERE familyId = :familyId AND deletedAt IS NULL AND (monthly = 1 OR (date >= :from AND date < :to)) ORDER BY date DESC")
-    fun observeMonth(familyId: String, from: Long, to: Long): Flow<List<BudgetEntryEntity>>
+    /** One month: its entries, and the fixed ones that already started and did not end ([ym] = yyyy-MM). */
+    @Query("SELECT * FROM budget_entries WHERE familyId = :familyId AND deletedAt IS NULL AND ((date >= :from AND date < :to) OR (monthly = 1 AND date < :to AND (untilMonth = '' OR untilMonth >= :ym))) ORDER BY date DESC")
+    fun observeMonth(familyId: String, from: Long, to: Long, ym: String): Flow<List<BudgetEntryEntity>>
 }
 
 @Dao

@@ -80,7 +80,7 @@ object ParcelReminders {
         val s = k.settings.current()
         if (runCatching { Zmanim.isHolyTime(Cities.byKey(s.zmanimCity)) }.getOrDefault(false)) { schedule(c); return@withLock }
         val p = prefs(c)
-        val sent = p.getStringSet("sent", emptySet()).orEmpty().toMutableSet()
+        val sent = com.rimon.smartfamily.smart.SentLog.load(p, "sent")
         val now = System.currentTimeMillis()
         val waiting = k.db.parcels().waiting().map { it to ParcelInbox.details(c, it) }
 
@@ -117,7 +117,7 @@ object ParcelReminders {
                 ParcelInbox.notifyParcel(c, c.getString(if (last) R.string.pc_rem_dl_today else R.string.pc_rem_dl_tomorrow), ParcelInbox.describe(c, d), id = (e.id + "dl").hashCode())
             }
         }
-        p.edit().putStringSet("sent", sent.toList().takeLast(300).toSet()).apply()
+        sent.save()
         schedule(c)
     }
 

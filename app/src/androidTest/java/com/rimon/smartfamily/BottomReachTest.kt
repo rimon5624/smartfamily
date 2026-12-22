@@ -58,18 +58,29 @@ class BottomReachTest {
         return out
     }
 
-    @Test fun everyScreenReachesItsLastLine() {
+    @Test fun everyScreenReachesItsLastLine() = check("b_")
+
+    /** 2.8: the same with a big font and a larger display size (the usual Samsung setup of whoever wants bigger text). */
+    @Test fun everyScreenFitsWithLargeText() {
+        val phys = Regex("(\\d+)").find(inst.uiAutomation.executeShellCommand("wm density").let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText() })?.value?.toIntOrNull() ?: 420
+        shell("settings put system font_scale 1.3"); shell("wm density ${(phys * 1.15).toInt()}")
+        try { check("B_") } finally { shell("settings put system font_scale 1.0"); shell("wm density reset") }
+    }
+
+    private fun check(prefix: String) {
         val problems = mutableListOf<String>()
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
-            var navInset = 0; var winH = 0
+            var navInset = 0; var winH = 0; var top = 0
             sc.onActivity { a ->
                 val ins = ViewCompat.getRootWindowInsets(a.window.decorView)
                 navInset = ins?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
                 winH = a.window.decorView.height
+                top = ins?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
             }
             assertTrue("3-button navigation should be on (bottom inset $navInset)", navInset > 0)
             val routes = listOf("today", "hub_home", "hub_food", "hub_money", "hub_tasks", "hub_calendar", "family",
-                "settings", "families", "ai", "notify_check", "transcription", "smarthome", "cloud", "backup", "prices", "parcels", "appliance/dryer-test")
+                "settings", "families", "ai", "notify_check", "transcription", "smarthome", "cloud", "backup", "prices", "parcels", "appliance/dryer-test",
+                "budget", "finance/analysis", "finance/planned", "finance/mortgage", "finance/income", "finance/cards", "money/0", "health", "parcels_setup")
             for (r in routes) {
                 go(r)
                 // scroll every scrollable area to its end
@@ -87,8 +98,12 @@ class BottomReachTest {
                     text.isNotBlank() && !tag.startsWith("nav_") && n.boundsInWindow.height > 0 &&
                         n.boundsInWindow.top < limit - 2 && n.boundsInWindow.bottom > limit + 2 && n.boundsInWindow.top < winH
                 }.map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString { t -> t.text }.orEmpty().take(30) }
+                // 2.8: and nothing is drawn under the clock
+                val under = nodes.filter { n -> !n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.isNullOrBlank() && n.boundsInWindow.height > 0 && n.boundsInWindow.bottom > 2 && n.boundsInWindow.top < top - 2 }
+                    .map { "under the clock: " + it.config.getOrNull(SemanticsProperties.Text)?.joinToString { t -> t.text }.orEmpty().take(30) }
+                if (under.isNotEmpty()) problems += "$r: ${under.distinct().take(3)}"
                 val bmp = inst.uiAutomation.takeScreenshot()
-                File(shots, "b_${r.replace('/', '_')}.png").outputStream().use { bmp?.compress(Bitmap.CompressFormat.PNG, 80, it) }
+                File(shots, "$prefix${r.replace('/', '_')}.png").outputStream().use { bmp?.compress(Bitmap.CompressFormat.PNG, 80, it) }
                 if (cut.isNotEmpty()) problems += "$r: ${cut.distinct().take(3)}"
             }
         }

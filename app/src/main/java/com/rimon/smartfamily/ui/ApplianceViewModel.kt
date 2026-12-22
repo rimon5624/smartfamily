@@ -209,7 +209,11 @@ class ApplianceViewModel(app: Application) : AndroidViewModel(app) {
     fun savePreset(applianceId: String, familyId: String, name: String, program: String, temperature: String, spin: String, options: String) = launchSafe {
         repo.savePreset(LaundryPresetEntity(UUID.randomUUID().toString(), familyId, applianceId, name, program, temperature, spin, options))
     }
-    fun deletePreset(id: String) = launchSafe { repo.deletePreset(id) }
+    fun deletePreset(id: String) = launchSafe {
+        val before = c.db.laundryPresets().get(id)
+        repo.deletePreset(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.laundryPresets().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
 
     fun addMaintenance(a: ApplianceEntity) = launchSafe {
         val p = profileOf(a) ?: return@launchSafe

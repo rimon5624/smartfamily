@@ -260,6 +260,14 @@ fun CalendarScreen(vm: HomeLifeViewModel, viewer: Viewer, settings: AppSettings?
         if (view == "MONTH") scope.launch { listState.animateScrollToItem(rowOf(d)) }
     }
 
+    // 2.8: opened from a reminder: that day
+    val focus by com.rimon.smartfamily.MainActivity.focus.collectAsState()
+    LaunchedEffect(focus) {
+        val d = focus?.takeIf { it.startsWith("day:") }?.let { runCatching { LocalDate.parse(it.removePrefix("day:")) }.getOrNull() } ?: return@LaunchedEffect
+        com.rimon.smartfamily.MainActivity.focus.value = null
+        goTo(d); sheetDay = d
+    }
+
     // items for the loaded range (around the visible month / selected day)
     val center = if (view == "MONTH") visibleMonth else sel
     val rangeFrom = center.minusDays(50); val rangeTo = center.plusDays(100)
@@ -933,8 +941,9 @@ private fun EventEditDialog(e: EventEntity, onDismiss: () -> Unit, onSave: (Even
                 item {
                     Text(stringResource(R.string.event_remind), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0, 15, 60, 180, 1440).forEach { m ->
-                            FilterChip(remind == m, { remind = m }, { Text(when (m) { 0 -> stringResource(R.string.rem_none); 1440 -> stringResource(R.string.rem_1); else -> stringResource(R.string.rem_min, m) }) })
+                        // 2.8: an all-day event has no hour to count from — the morning of the day, or the evening before
+                        (if (allDay) listOf(0, 60, 1440) else listOf(0, 15, 60, 180, 1440)).forEach { m ->
+                            FilterChip(if (allDay && m == 60) remind in 1..1439 else remind == m, { remind = m }, { Text(when (m) { 0 -> stringResource(R.string.rem_none); 1440 -> stringResource(if (allDay) R.string.rem_evening_before else R.string.rem_1); else -> if (allDay) stringResource(R.string.rem_that_morning) else stringResource(R.string.rem_min, m) }) })
                         }
                     }
                 }
@@ -947,7 +956,7 @@ private fun EventEditDialog(e: EventEntity, onDismiss: () -> Unit, onSave: (Even
                 val s = if (allDay) base else base + start * 60_000L
                 val lastDay = JewishDays.startMs(day.plusDays(lengthDays.toLong()))
                 val en = if (allDay) lastDay + 86_399_000L else (lastDay + end * 60_000L).let { if (it <= s) s + 3_600_000L else it }
-                onSave(e.copy(title = title.trim(), startAt = s, endAt = en, allDay = allDay, recurrence = repeat, location = location.trim(), note = note.trim(), remindMinutes = remind))
+                onSave(e.copy(title = title.trim(), startAt = s, endAt = en, allDay = allDay, recurrence = repeat, untilAt = if (repeat == e.recurrence) e.untilAt else 0L, location = location.trim(), note = note.trim(), remindMinutes = remind))
             }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -84,8 +85,17 @@ class AppWalkthroughTest {
                 openItem(hub.key)
                 compose.waitUntil(8_000) { has("area_${hub.key}") }
                 for (sec in hub.sections) {
-                    compose.waitUntil(5_000) { has("sec_${sec.key}") }
-                    compose.onNodeWithTag("sec_${sec.key}", useUnmergedTree = true).performClick()
+                    if (sec.group != null) {
+                        // 2.8: first the group, then the section inside it (a group of one has no second row)
+                        val grp = hub.sections.filter { it.group == sec.group }
+                        compose.waitUntil(5_000) { has("grp_${grp.first().key}") }
+                        compose.onNodeWithTag("grp_${grp.first().key}", useUnmergedTree = true).performClick()
+                        compose.waitForIdle()
+                        if (grp.size > 1) compose.onNodeWithTag("sec_${sec.key}", useUnmergedTree = true).performScrollTo().performClick()
+                    } else {
+                        compose.waitUntil(5_000) { has("sec_${sec.key}") }
+                        compose.onNodeWithTag("sec_${sec.key}", useUnmergedTree = true).performClick()
+                    }
                     compose.waitForIdle()
                     // still in the same area (a section must not throw us somewhere else)
                     compose.onNodeWithTag("area_${hub.key}", useUnmergedTree = true).assertExists()

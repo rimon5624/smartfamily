@@ -182,9 +182,10 @@ object ParcelInbox {
     suspend fun process(c: Context, text: String, sender: String, source: String, at: Long = System.currentTimeMillis()): String = lock.withLock {
         if (text.isBlank() || text.length > 4000) return "ignored"
         val h = hash("$source|$sender|${text.trim()}")
-        val seen = prefs(c).getStringSet("seen", emptySet()) ?: emptySet()
+        val seen = com.rimon.smartfamily.smart.SentLog.load(prefs(c), "seen")
         if (h in seen) return "duplicate"
-        prefs(c).edit().putStringSet("seen", (seen + h).toList().takeLast(600).toSet()).apply()
+        seen += h
+        seen.save(keepDays = 60)
         val out = evaluate(c, text, sender, at)
         when (out.kind) {
             "ignored" -> return "ignored"   // not about a parcel: dropped, nothing stored

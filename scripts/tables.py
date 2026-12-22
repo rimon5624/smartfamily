@@ -75,6 +75,7 @@ TABLES = [
         ("ownerId", "String", None),
         ("remindMinutes", "Int", "60"),
         ("source", "String", '""'),
+        ("untilAt", "Long", "0", 14),            # 2.8: a repeating event stops after this time (0 = no end)
     ], indices=["startAt"]),
 
     # ---------- 0.4: recipes, meal plan, packed meals ----------
@@ -239,6 +240,7 @@ TABLES = [
         ("monthly", "Boolean", "false"),         # a fixed monthly item (rent, kindergarten...)
         ("createdBy", "String", None),
         ("forMonth", "String", '""', 13),        # 2.7: the month a salary is for (yyyy-MM), "" = not set
+        ("untilMonth", "String", '""', 14),      # 2.8: last month of a fixed entry (yyyy-MM), "" = no end
     ], indices=["date"]),
     dict(name="budget_limits", entity="BudgetLimitEntity", version=7, policy="adults", fields=[
         ("category", "String", None),

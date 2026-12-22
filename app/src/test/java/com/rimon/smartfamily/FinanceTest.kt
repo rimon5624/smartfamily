@@ -85,4 +85,20 @@ class FinanceTest {
         assertEquals(13000.0, Finance.sourceAverage(list, "משכורת – בתיה", "", YearMonth.of(2026, 11))!!, 0.01)
         assertTrue(Finance.isIncomeCat("refund")); assertTrue(!Finance.isIncomeCat("food.super"))
     }
+
+    @Test fun fixedEntriesStartAndEnd() {
+        val rent = Finance.Entry(100.0, "housing", "r", LocalDate.parse("2026-03-10"), false, monthly = true, until = "2026-05")
+        fun t(m: Int) = Finance.total(listOf(rent), YearMonth.of(2026, m), false)
+        assertEquals(0.0, t(2), 0.0); assertEquals(100.0, t(3), 0.0); assertEquals(100.0, t(5), 0.0); assertEquals(0.0, t(6), 0.0)
+        val open = rent.copy(until = "", income = true)
+        assertEquals(200.0, Finance.yearTotal(listOf(open), 2026, LocalDate.parse("2026-04-15"), true), 0.0)
+    }
+
+    @Test fun billDates() {
+        val n = LocalDate.parse("2027-01-31")
+        assertEquals(LocalDate.parse("2026-12-31"), Finance.billDateIn(n, 1, YearMonth.of(2026, 12)))
+        assertEquals(LocalDate.parse("2027-02-28"), Finance.billDateIn(n, 1, YearMonth.of(2027, 2)))
+        assertEquals(null, Finance.billDateIn(n, 2, YearMonth.of(2027, 2))); assertEquals(null, Finance.billDateIn(n, 12, YearMonth.of(2026, 12)))
+        assertEquals(LocalDate.parse("2026-01-31"), Finance.billDateIn(n, 12, YearMonth.of(2026, 1)))
+    }
 }

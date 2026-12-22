@@ -57,6 +57,13 @@ class RecordsViewModel(app: Application) : AndroidViewModel(app) {
     fun save(x: RecurringPaymentEntity) = go { db.recurringPayments().upsert(x.copy(updatedAt = now(), dirty = true)) }
     fun delete(x: RecurringPaymentEntity) = go { db.recurringPayments().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.recurringPayments().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }
 
+    /** 2.8 "Paid": into the budget (unless it is there already) and on to the next date. */
+    fun pay(x: RecurringPaymentEntity, amount: Double, record: Boolean) = go {
+        val app = getApplication<Application>()
+        val done = com.rimon.smartfamily.smart.Bills.pay(app, x, amount, record)
+        Undo.offer(com.rimon.smartfamily.R.string.bill_paid_msg) { com.rimon.smartfamily.smart.Bills.undo(app, done) }
+    }
+    suspend fun alreadyPaid(x: RecurringPaymentEntity): Boolean = com.rimon.smartfamily.smart.Bills.already(getApplication(), x, x.amount) != null
     fun pocket(f: String): Flow<List<PocketEntryEntity>> = db.pocketEntrys().observeForFamily(f)
     fun save(x: PocketEntryEntity) = go { db.pocketEntrys().upsert(x.copy(updatedAt = now(), dirty = true)) }
     fun delete(x: PocketEntryEntity) = go { db.pocketEntrys().upsert(x.copy(deletedAt = now(), updatedAt = now(), dirty = true)); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { db.pocketEntrys().upsert(x.copy(deletedAt = null, updatedAt = now(), dirty = true)) } }

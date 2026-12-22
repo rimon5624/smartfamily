@@ -20,14 +20,15 @@ object FinanceReminders {
     suspend fun check(c: Context, k: AppContainer) {
         val s = k.settings.current()
         val me = s.userId
+        if (!s.remindMoney) return
         val p = c.getSharedPreferences("sf_finance_rem", Context.MODE_PRIVATE)
-        val sent = p.getStringSet("sent", emptySet()).orEmpty().toMutableSet()
+        val sent = SentLog.load(p, "sent")
         val today = LocalDate.now(zone)
         val ym = YearMonth.from(today)
         val fams = k.db.members().all().filter { it.userId == me && it.deletedAt == null && it.status == "ACTIVE" && Role.parse(it.role) != Role.CHILD }.map { it.familyId }.distinct()
         for (fam in fams) {
             val entries = k.db.budgetEntrys().allForFamily(fam).filter { it.deletedAt == null }
-                .map { Finance.Entry(it.amount, it.category, it.note, Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate(), it.kind == "INCOME", it.monthly, it.forMonth, it.payer) }
+                .map { Finance.Entry(it.amount, it.category, it.note, Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate(), it.kind == "INCOME", it.monthly, it.forMonth, it.payer, it.untilMonth) }
             // limits (per category, and 2.7 "total" for all expenses)
             val byCat = Finance.byCategory(entries, ym)
             val allSpent = Finance.total(entries, ym, false)
@@ -47,7 +48,7 @@ object FinanceReminders {
             k.db.incomeSources().allActive().filter { it.familyId == fam }.forEach { i ->
                 if (today.dayOfMonth < (i.payDay + 2).coerceAtMost(ym.lengthOfMonth())) return@forEach
                 val due = Finance.expectedSalaryMonth(today, i.payDay)
-                val got = entries.any { Finance.matchesSource(it, i.title, i.earner) && Finance.salaryMonth(it) == due }
+                val got = entries.any { Finance.matchesSource(it, i.title, i.earner) && (Finance.salaryMonth(it) == due || it.monthly && Finance.inMonth(it, ym)) }
                 val key = "sal:${i.id}:$due"
                 if (!got && key !in sent) {
                     sent += key
@@ -56,7 +57,7 @@ object FinanceReminders {
                 }
             }
         }
-        p.edit().putStringSet("sent", sent.toList().takeLast(300).toSet()).apply()
+        sent.save()
     }
 
     private fun catName(k: String) = when (k) {

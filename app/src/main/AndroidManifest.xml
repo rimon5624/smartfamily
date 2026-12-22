@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 2.8: calendar and chore reminders at their exact time -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Cooking timers are also set on the phone's own clock app -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Voice messages in the family chat -->
@@ -47,6 +50,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -71,6 +75,7 @@
         </receiver>
         <receiver android:name=".parcels.ParcelActionReceiver" android:exported="false" />
         <receiver android:name=".smart.CardSpendReceiver" android:exported="false" />
+        <receiver android:name=".smart.ReminderReceiver" android:exported="false" />
         <receiver android:name=".widget.TodayWidget" android:exported="false" android:label="@string/widget_today_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today" />

@@ -254,6 +254,7 @@ object SyncScheduler {
 
     /** Debounced one-off sync after a local change; runs as soon as there is a network. */
     fun requestSoon(context: Context) {
+        com.rimon.smartfamily.smart.Reminders.reschedule(context) // 2.8: the next reminder may have changed
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(network)
             .setInitialDelay(3, TimeUnit.SECONDS)

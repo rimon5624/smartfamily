@@ -161,7 +161,7 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
     val tracks by remember(viewer.familyId) { vm.tracks(viewer.familyId) }.collectAsState(initial = emptyList())
     val maaserOn by vm.maaserOn.collectAsState()
     val maaserPct by vm.maaserPercent.collectAsState()
-    LaunchedEffect(Unit) { CardSpend.load(context); vm.refreshRates() }
+    LaunchedEffect(Unit) { CardSpend.load(context); CardSpend.refreshDeleted(context); vm.refreshRates() }
     val entries = remember(raw) { raw.filter { it.deletedAt == null }.map { vm.toFinance(it) } }
     val today = LocalDate.now(vm.zone)
     var ym by remember { mutableStateOf(YearMonth.from(today)) }
@@ -176,7 +176,7 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 val sb = StringBuilder("﻿month,category,expense,income\n")
-                (1..12).forEach { m -> val y = YearMonth.of(ym.year, m)
+                Finance.monthsSoFar(ym.year, today).forEach { y ->
                     Finance.byCategory(entries, y).forEach { (k, v) -> sb.append("${y},$k,${"%.2f".format(Locale.US, v)},\n") }
                     sb.append("${y},total,${"%.2f".format(Locale.US, Finance.total(entries, y, false))},${"%.2f".format(Locale.US, Finance.total(entries, y, true))}\n") }
                 out.write(sb.toString().toByteArray())
@@ -187,10 +187,10 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
     LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { ym = if (yearView) ym.minusYears(1) else ym.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) }
+                IconButton(onClick = { ym = if (yearView) ym.minusYears(1) else ym.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.bsal_prev)) }
                 Text(if (yearView) ym.year.toString() else ym.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + " " + ym.year,
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { ym = if (yearView) ym.plusYears(1) else ym.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) }
+                IconButton(onClick = { ym = if (yearView) ym.plusYears(1) else ym.plusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, stringResource(R.string.bsal_next)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(!yearView, { yearView = false }, { Text(stringResource(R.string.an_month)) })
@@ -257,8 +257,8 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
         }
         item { CashflowCard(vm, ym, entries, incomes, bills, planned, tracks, locale) }
         if (maaserOn) item {
-            val yIncome = (1..12).sumOf { Finance.total(entries, YearMonth.of(ym.year, it), true) }
-            val yDon = (1..12).sumOf { Finance.byCategory(entries, YearMonth.of(ym.year, it))["donations"] ?: 0.0 }
+            val yIncome = Finance.yearTotal(entries, ym.year, today, true)
+            val yDon = Finance.yearOf(entries, ym.year, today, "donations")
             SectionCard(stringResource(R.string.mz_title, ym.year)) {
                 KeyValue(stringResource(R.string.mz_income), ils(yIncome))
                 KeyValue(stringResource(R.string.mz_due, maaserPct.toInt()), ils(yIncome * maaserPct / 100))
@@ -280,11 +280,13 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
 @Composable
 private fun YearView(entries: List<Finance.Entry>, year: Int, locale: Locale) {
     val months = (1..12).map { YearMonth.of(year, it) }
-    val inc = months.map { Finance.total(entries, it, true) }
-    val exp = months.map { Finance.total(entries, it, false) }
+    // 2.8: months that have not come yet stay empty (fixed entries were counted in them)
+    val past = Finance.monthsSoFar(year, LocalDate.now())
+    val inc = months.map { if (it in past) Finance.total(entries, it, true) else 0.0 }
+    val exp = months.map { if (it in past) Finance.total(entries, it, false) else 0.0 }
     val max = ((inc + exp).maxOrNull() ?: 1.0).coerceAtLeast(1.0)
     val cats = HashMap<String, Double>()
-    months.forEach { m -> Finance.byCategory(entries, m).forEach { (k, v) -> cats[k] = (cats[k] ?: 0.0) + v } }
+    past.forEach { m -> Finance.byCategory(entries, m).forEach { (k, v) -> cats[k] = (cats[k] ?: 0.0) + v } }
     val green = MaterialTheme.colorScheme.tertiary
     val red = MaterialTheme.colorScheme.error
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -305,7 +307,7 @@ private fun YearView(entries: List<Finance.Entry>, year: Int, locale: Locale) {
             Text(stringResource(R.string.an_year_legend), style = MaterialTheme.typography.labelSmall)
         }
         SectionCard(stringResource(R.string.an_by_cat)) {
-            cats.entries.sortedByDescending { it.value }.forEach { (k, v) -> KeyValue(catLabel(k), ils(v) + "  (" + stringResource(R.string.an_per_month, ils(v / 12)) + ")") }
+            cats.entries.sortedByDescending { it.value }.forEach { (k, v) -> KeyValue(catLabel(k), ils(v) + "  (" + stringResource(R.string.an_per_month, ils(v / past.size.coerceAtLeast(1))) + ")") }
         }
     }
 }
@@ -321,11 +323,15 @@ private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, entries: List<Fina
         val amount = Finance.sourceAverage(entries, i.title, i.earner, sm.plusMonths(1)) ?: i.expectedNet
         rows += Flow(i.payDay.coerceIn(1, ym.lengthOfMonth()), "💰 " + i.title, amount, true) }
     bills.filter { it.deletedAt == null && it.active }.forEach { b ->
-        val d = runCatching { LocalDate.parse(b.nextDate) }.getOrNull()
-        if (d != null && YearMonth.from(d) == ym) rows += Flow(d.dayOfMonth, "🧾 " + b.title, b.amount, false)
+        // 2.8: also after "Paid" moved the next date on
+        val d = runCatching { LocalDate.parse(b.nextDate) }.getOrNull()?.let { Finance.billDateIn(it, com.rimon.smartfamily.smart.Bills.months(b.period), ym) }
+        if (d != null) rows += Flow(d.dayOfMonth, "🧾 " + b.title, b.amount, false)
     }
     CardSpend.cycles(ym.atDay(1)).forEach { cy -> if (YearMonth.from(cy.billing) == ym && (cy.statement?.amount ?: cy.sum) > 0) rows += Flow(cy.billing.dayOfMonth, "💳 " + cy.card.name.ifBlank { "…" + cy.card.last4 }, cy.statement?.amount ?: cy.sum, false) }
-    if (tracks.isNotEmpty()) {
+    // 2.8: a mortgage that is also in the bills is counted once
+    val mortgageName = stringResource(R.string.mg_bill_title)
+    val inBills = bills.any { it.deletedAt == null && it.active && (it.category == "housing.mortgage" || it.title == mortgageName) }
+    if (tracks.isNotEmpty() && !inBills) {
         val pay = tracks.filter { it.deletedAt == null }.sumOf { Finance.payment(vm.current(it)) }
         if (pay > 0) rows += Flow(tracks.first().payDay.coerceIn(1, ym.lengthOfMonth()), "🏠 " + stringResource(R.string.mg_bill_title), pay, false)
     }
@@ -732,8 +738,8 @@ private fun IncomeSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -> 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(10.0, 20.0).forEach { p -> FilterChip(pct == p, { vm.setMaaser(true, p) }, { Text("${p.toInt()}%") }) }
                     }
-                    val yIncome = (1..12).sumOf { Finance.total(entries, YearMonth.of(today.year, it), true) }
-                    val yDon = (1..12).sumOf { Finance.byCategory(entries, YearMonth.of(today.year, it))["donations"] ?: 0.0 }
+                    val yIncome = Finance.yearTotal(entries, today.year, today, true)
+                    val yDon = Finance.yearOf(entries, today.year, today, "donations")
                     KeyValue(stringResource(R.string.mz_income), ils(yIncome))
                     KeyValue(stringResource(R.string.mz_due, pct.toInt()), ils(yIncome * pct / 100))
                     KeyValue(stringResource(R.string.mz_given), ils(yDon))
@@ -794,8 +800,12 @@ private fun CardsSection(viewer: Viewer, setFab: ((() -> Unit)?) -> Unit) {
     val statements by CardSpend.statements.collectAsState()
     var editCard by remember { mutableStateOf<Pair<Int, CardInfo>?>(null) }
     var editRule by remember { mutableStateOf<CardRule?>(null) }
-    LaunchedEffect(Unit) { CardSpend.load(context); setFab { editCard = -1 to CardInfo(last4 = "") } }
-    val cycles = remember(cards, added, statements) { CardSpend.cycles() }
+    LaunchedEffect(Unit) { CardSpend.load(context); setFab { editCard = -1 to CardInfo(last4 = "") }; CardSpend.refreshDeleted(context) }
+    val deleted by CardSpend.deleted.collectAsState()
+    val aliases by CardSpend.aliases.collectAsState()
+    var editAlias by remember { mutableStateOf<com.rimon.smartfamily.smart.MerchantAlias?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    val cycles = remember(cards, added, statements, deleted) { CardSpend.cycles() }
     LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text(stringResource(R.string.cr_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (!CardSpend.enabled(context)) item { Text("ℹ️ " + stringResource(R.string.cr_turn_on), style = MaterialTheme.typography.bodyMedium) }
@@ -812,6 +822,23 @@ private fun CardsSection(viewer: Viewer, setFab: ((() -> Unit)?) -> Unit) {
                         LinearProgressIndicator(progress = { (cy.sum / cy.card.limit).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Text(stringResource(R.string.cr_limit, ils(cy.card.limit)), style = MaterialTheme.typography.labelSmall)
                     }
+                }
+            }
+        }
+        // 2.8: control over what is read from the messages
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.al_list), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = { editAlias = com.rimon.smartfamily.smart.MerchantAlias(contains = "", name = "") }, modifier = Modifier.testTag("al_add")) { Text("+ " + stringResource(R.string.al_add)) }
+            }
+            Text(stringResource(R.string.al_list_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { testing = true }, modifier = Modifier.padding(top = 6.dp).testTag("rt_open")) { Text("🔎 " + stringResource(R.string.rt_title)) }
+        }
+        items(aliases, key = { "a" + it.id }) { a ->
+            Row(Modifier.fillMaxWidth().clickable { editAlias = a }.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(12.dp).testTag("al_row")) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.al_when, a.contains) + if (a.category.isNotBlank()) " · " + catLabel(a.category) else "", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -839,6 +866,9 @@ private fun CardsSection(viewer: Viewer, setFab: ((() -> Unit)?) -> Unit) {
             if (learned.isNotEmpty()) Text(stringResource(R.string.cr_learned, learned.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    editAlias?.let { a -> AliasDialog(a, onDismiss = { editAlias = null },
+        onDelete = if (aliases.any { it.id == a.id }) ({ CardSpend.saveAliases(context, aliases.filterNot { it.id == a.id }); editAlias = null }) else null) }
+    if (testing) RecognitionTestDialog(onDismiss = { testing = false }) { a -> testing = false; editAlias = a }
     editCard?.let { (i, card) -> CardDialog(card, onDismiss = { editCard = null }, onDelete = if (i >= 0) ({ CardSpend.saveCards(context, cards.filterIndexed { j, _ -> j != i }); editCard = null }) else null) { nc ->
         CardSpend.saveCards(context, if (i >= 0) cards.mapIndexed { j, c -> if (j == i) nc else c } else cards + nc); editCard = null } }
     editRule?.let { r -> RuleDialog(r, cards, onDismiss = { editRule = null }, onDelete = if (rules.any { it.id == r.id }) ({ CardSpend.saveRules(context, rules.filterNot { it.id == r.id }); editRule = null }) else null) { nr ->
@@ -853,7 +883,7 @@ private fun CardDialog(card: CardInfo, onDismiss: () -> Unit, onDelete: (() -> U
     var limit by remember { mutableStateOf(if (card.limit > 0) card.limit.toLong().toString() else "") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.cr_card)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.cr_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(last4, { last4 = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.cr_last4)) }, singleLine = true,
                     textStyle = numStyle(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("cr_last4"))

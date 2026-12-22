@@ -457,8 +457,8 @@
     <string name="rem_date_today">Today: %1$s</string>
     <string name="rem_date_tomorrow">Tomorrow: %1$s</string>
     <string name="rem_date_in">In %2$d days: %1$s</string>
-    <string name="settings_reminders">Reminders</string>
-    <string name="settings_reminders_sub">Chores, family dates and events. Held during Shabbat and holidays.</string>
+    <string name="settings_reminders">Reminders: chores</string>
+    <string name="settings_reminders_sub">When a chore is due. All reminders wait during Shabbat and holidays.</string>
 
     <!-- Kitchen (0.4) -->
     <string name="kit_title">Kitchen</string>
@@ -906,7 +906,7 @@
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
-    <string name="whats_new_body">2.7: an overall monthly cap; income types (bonus, tax refund, gift…); expected one-off incomes in Planned; \"salary for\" a month and a salary amount learned from the last 3 months; the add dialog scrolls and explains \"every month\"; screenshots on sensitive screens can be allowed in Settings.\n\nMortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
+    <string name="whats_new_body">2.8: reminders come once, at their exact time, open the item itself and have Done / Paid / Tomorrow, with a switch for each kind. Card messages: the business is recognised better, you can set a fixed name for a business and check how a message is read; refunds and foreign currency are counted right. Bills have a Paid button, a fixed entry can end, and Money has four tabs.\n\n2.7: an overall monthly cap; income types (bonus, tax refund, gift…); expected one-off incomes in Planned; \"salary for\" a month and a salary amount learned from the last 3 months; the add dialog scrolls and explains \"every month\"; screenshots on sensitive screens can be allowed in Settings.\n\nMortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
 • Every card charge keeps its original SMS; rules add charges by themselves (with Undo) and \"my cards\" separate work cards.
 • Card billing cycles, monthly statements and installments.
 • Mortgage: tracks, repayment schedule, prime and CPI updated by themselves, early-repayment simulation.
@@ -2177,4 +2177,60 @@
     <string name="pl_received_q">%1$s — how much was received?</string>
     <string name="secure_sensitive_setting">Block screenshots on sensitive screens</string>
     <string name="secure_sensitive_setting_sub">Money, chat, secrets and documents block screenshots even when the setting above is off. Turn off to allow screenshots there.</string>
+    <!-- 2.8 -->
+    <string name="al_add">Name</string>
+    <string name="al_button">Fixed name</string>
+    <string name="al_contains">When the message says</string>
+    <string name="al_contains_help">Part of the text is enough, e.g. the business as the card company writes it</string>
+    <string name="al_existing">Also change entries already in the budget</string>
+    <string name="al_list">Business names</string>
+    <string name="al_list_help">Card companies often write a different name. Set yours once, and it is used for every message from then on.</string>
+    <string name="al_name">Call it</string>
+    <string name="al_saved">Fixed name saved</string>
+    <string name="al_title">A fixed name for a business</string>
+    <string name="al_when">when the message says \"%1$s\"</string>
+    <string name="al_with_cat">Always the same category</string>
+    <string name="bill_paid_msg">Marked as paid</string>
+    <string name="bill_pay_title">%1$s — paid</string>
+    <string name="bill_record">Write it in the budget</string>
+    <string name="bill_there">It looks like this payment is already in the budget, so it will not be written twice.</string>
+    <string name="bill_waiting">The date passed — paid?</string>
+    <string name="budget_last_month">Last month</string>
+    <string name="budget_no_end">No end</string>
+    <string name="budget_refund_help">Money back lowers the expenses of its category.</string>
+    <string name="budget_until">Until…</string>
+    <string name="cs_in_message">in the message: %1$s</string>
+    <string name="cs_n_refund_title">Refund on the card — add to the budget?</string>
+    <string name="cs_refund">Refund</string>
+    <string name="cs_shekels_q">%1$s — how much is it in shekels?</string>
+    <string name="grp_analysis">Analysis</string>
+    <string name="grp_budget">Budget</string>
+    <string name="grp_fixed">Fixed</string>
+    <string name="grp_plan">Plans</string>
+    <string name="rem_act_done">Done</string>
+    <string name="rem_act_paid">Paid</string>
+    <string name="rem_act_tomorrow">Tomorrow</string>
+    <string name="rem_chore_q">Is it done?</string>
+    <string name="rem_evening_before">The evening before (20:00)</string>
+    <string name="rem_kind_dates">Birthdays and family dates</string>
+    <string name="rem_kind_events">Calendar events</string>
+    <string name="rem_kind_home">Home: warranties, kits, lunch boxes, weekly summary</string>
+    <string name="rem_kind_money">Bills, limits and salaries</string>
+    <string name="rem_that_morning">That morning (8:00)</string>
+    <string name="rt_amount">Amount</string>
+    <string name="rt_ask">It will wait for your decision.</string>
+    <string name="rt_auto">A rule adds it to the budget by itself.</string>
+    <string name="rt_by_alias">Fixed name: \"%1$s\" → %2$s</string>
+    <string name="rt_charge">Card charge</string>
+    <string name="rt_help">Nothing is saved from here.</string>
+    <string name="rt_ignore">A rule ignores it (kept under Rejected).</string>
+    <string name="rt_installments">Installment</string>
+    <string name="rt_kind">What it is</string>
+    <string name="rt_merchant">Business</string>
+    <string name="rt_not_mine">The card is not in your cards, so it always asks.</string>
+    <string name="rt_nothing">Not recognised as a card charge or a salary.</string>
+    <string name="rt_paste">Paste a message here</string>
+    <string name="rt_raw">As in the message</string>
+    <string name="rt_statement">Monthly total of the card</string>
+    <string name="rt_title">Check the recognition</string>
 </resources>

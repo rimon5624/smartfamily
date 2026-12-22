@@ -218,5 +218,5 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
         com.rimon.smartfamily.sync.SyncScheduler.requestSoon(getApplication())
         _messages.tryEmit(UiMessage.Res(R.string.poll_sent_meal, text))
     }
-    fun deletePoll(p: PollEntity) = launchSafe { repo.deletePoll(p) }
+    fun deletePoll(p: PollEntity) = launchSafe { repo.deletePoll(p); Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.polls().upsert(p.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) } }
 }

@@ -189,6 +189,7 @@ create table if not exists public.events (
   owner_id text not null,
   remind_minutes int not null default 60,
   source text not null default '',
+  until_at bigint not null default 0,
   updated_at bigint not null default public.sf_now_ms(),
   deleted_at bigint
 );
@@ -202,6 +203,7 @@ alter table public.events add column if not exists note text not null default ''
 alter table public.events add column if not exists owner_id text not null default '';
 alter table public.events add column if not exists remind_minutes int not null default 60;
 alter table public.events add column if not exists source text not null default '';
+alter table public.events add column if not exists until_at bigint not null default 0;
 create index if not exists events_updated_idx on public.events(updated_at);
 create index if not exists events_family_idx on public.events(family_id);
 drop trigger if exists sf_touch_events on public.events;

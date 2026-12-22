@@ -258,7 +258,7 @@ class HomeLifeRepository(
             on = k.time
             years = k.get(Calendar.YEAR) - orig.get(Calendar.YEAR)
         }
-        val days = ((on.time - start.timeInMillis) / 86_400_000L).toInt()
+        val days = Math.round((on.time - start.timeInMillis) / 86_400_000.0).toInt() // rounded: a day of 23 or 25 hours when the clock changes
         return DateOccurrence(d, on, years?.takeIf { it >= 0 }, days)
     }
 
@@ -322,7 +322,7 @@ class HomeLifeRepository(
                     months.forEach { m ->
                         val d = if (e.recurrence == "YEARLY_HEBREW") z.anniversary(h.jewishDayOfMonth, m, y) else z.toGregorian(h.jewishDayOfMonth, m, y)
                         val s = z.startMs(d) + timeOfDay
-                        if (s >= e.startAt && s + length >= from && s <= to) out += EventOccurrence(e, Date(s), Date(s + length))
+                        if (s >= e.startAt && s + length >= from && s <= to && (e.untilAt <= 0 || s <= e.untilAt)) out += EventOccurrence(e, Date(s), Date(s + length))
                     }
                 }
                 return@forEach
@@ -336,11 +336,12 @@ class HomeLifeRepository(
             if (field == null) {
                 if (e.endAt >= from && e.startAt <= to) out += EventOccurrence(e, Date(e.startAt), Date(e.endAt))
             } else {
-                val k = cal(e.startAt)
-                var guard = 0
-                while (k.timeInMillis <= to && guard++ < 600) {
+                // 2.8: every occurrence is counted from the first one (the 31st stays the 31st after February), up to the end of the repeat
+                var i = 0
+                while (i < 1500) {
+                    val k = cal(e.startAt).apply { add(field, i++) }
+                    if (k.timeInMillis > to || (e.untilAt > 0 && k.timeInMillis > e.untilAt)) break
                     if (k.timeInMillis + length >= from) out += EventOccurrence(e, k.time, Date(k.timeInMillis + length))
-                    k.add(field, 1)
                 }
             }
         }

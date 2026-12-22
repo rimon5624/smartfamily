@@ -86,6 +86,7 @@ create table if not exists public.budget_entries (
   monthly boolean not null default false,
   created_by text not null,
   for_month text not null default '',
+  until_month text not null default '',
   updated_at bigint not null default public.sf_now_ms(),
   deleted_at bigint
 );
@@ -98,6 +99,7 @@ alter table public.budget_entries add column if not exists payer text not null d
 alter table public.budget_entries add column if not exists monthly boolean not null default false;
 alter table public.budget_entries add column if not exists created_by text not null default '';
 alter table public.budget_entries add column if not exists for_month text not null default '';
+alter table public.budget_entries add column if not exists until_month text not null default '';
 create index if not exists budget_entries_updated_idx on public.budget_entries(updated_at);
 create index if not exists budget_entries_family_idx on public.budget_entries(family_id);
 drop trigger if exists sf_touch_budget_entries on public.budget_entries;

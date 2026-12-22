@@ -155,7 +155,9 @@ object Zmanim {
         jd.setJewishDate(year, m, 1)
         val d = day.coerceIn(1, jd.daysInJewishMonth)
         jd.setJewishDate(year, m, d)
-        return jd.gregorianCalendar.time
+        // 2.8: midnight in Israel — the library's calendar carries the current time of day, which made every check look like a new date
+        val g = jd.gregorianCalendar
+        return Calendar.getInstance(tz).apply { clear(); set(g.get(Calendar.YEAR), g.get(Calendar.MONTH), g.get(Calendar.DAY_OF_MONTH)) }.time
     }
 
     fun currentHebrewYear(): Int = JewishCalendar(Date()).jewishYear

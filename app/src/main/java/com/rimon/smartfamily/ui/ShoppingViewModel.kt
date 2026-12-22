@@ -92,7 +92,11 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
         _messages.tryEmit(UiMessage.Res(R.string.copied_to_family, familyName))
     }
     fun renameList(id: String, name: String) = launchSafe { repo.renameList(id, name) }
-    fun deleteList(id: String) = launchSafe { repo.deleteList(id) }
+    fun deleteList(id: String) = launchSafe {
+        val before = c.db.lists().get(id)
+        repo.deleteList(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.lists().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
     fun setShopping(id: String, on: Boolean) = launchSafe { repo.setShopping(id, if (on) uid() else null) }
     fun saveAsTemplate(id: String, name: String) = launchSafe { repo.saveAsTemplate(id, name, uid()) }
     fun applyTemplate(templateId: String, listId: String) = launchSafe {

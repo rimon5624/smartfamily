@@ -33,8 +33,14 @@ class ExpiryWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59)
         }.timeInMillis
         val items = c.db.inventory().expiringBefore(endOfWindow).sortedBy { it.expiresAt }
-        if (items.isEmpty()) return Result.success()
-        notify(applicationContext, items.map { it.name })
+        // 2.8: each product twice at most — 3 days before, and on the day itself; not every day until it is deleted
+        val log = SentLog.load(applicationContext.getSharedPreferences("sf_expiry", Context.MODE_PRIVATE), "sent")
+        val now = System.currentTimeMillis()
+        val fresh = items.map { it to "${it.id}:${it.expiresAt}:" + if ((it.expiresAt ?: now) <= now) "passed" else "soon" }.filter { it.second !in log }
+        if (fresh.isEmpty()) return Result.success()
+        fresh.forEach { log += it.second }
+        log.save()
+        notify(applicationContext, fresh.map { it.first.name })
         return Result.success()
     }
 
@@ -56,7 +62,7 @@ class ExpiryWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 NotificationChannel(CHANNEL, context.getString(R.string.notif_channel_expiry), NotificationManager.IMPORTANCE_DEFAULT)
             )
             val open = PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                context, 1001, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "inventory"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val text = names.take(6).joinToString(", ") + if (names.size > 6) "…" else ""
             val n = NotificationCompat.Builder(context, CHANNEL)

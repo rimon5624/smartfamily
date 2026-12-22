@@ -48,7 +48,7 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     fun bills(familyId: String) = c.db.recurringPayments().observeForFamily(familyId)
     fun members(familyId: String) = c.families.observeMembers(familyId)
 
-    fun toFinance(e: BudgetEntryEntity) = Finance.Entry(e.amount, e.category, e.note, Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate(), e.kind == "INCOME", e.monthly, e.forMonth, e.payer)
+    fun toFinance(e: BudgetEntryEntity) = Finance.Entry(e.amount, e.category, e.note, Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate(), e.kind == "INCOME", e.monthly, e.forMonth, e.payer, e.untilMonth)
 
     // ---------------------------------------------------------------- planned one-off expenses
     fun newPlanned(familyId: String, userId: String, parentId: String = "") =

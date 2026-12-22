@@ -257,8 +257,14 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_reminders),
                 subtitle = stringResource(R.string.settings_reminders_sub),
                 leading = { Icon(Icons.Outlined.Alarm, null) },
-                trailing = { Switch(checked = settings.choreReminders, onCheckedChange = { vm.setChoreReminders(it) }) },
+                trailing = { Switch(checked = settings.choreReminders, onCheckedChange = { vm.setChoreReminders(it) }, modifier = Modifier.testTag("rem_chores")) },
             )
+            // 2.8: a switch for each kind
+            listOf(Triple("dates", R.string.rem_kind_dates, settings.remindDates), Triple("events", R.string.rem_kind_events, settings.remindEvents),
+                Triple("money", R.string.rem_kind_money, settings.remindMoney), Triple("home", R.string.rem_kind_home, settings.remindHome)).forEach { (k, l, on) ->
+                InfoRow(title = stringResource(l), leading = { Spacer(Modifier.size(24.dp)) },
+                    trailing = { Switch(checked = on, onCheckedChange = { vm.setRemind(k, it) }, modifier = Modifier.testTag("rem_$k")) })
+            }
             InfoRow(
                 title = stringResource(R.string.inv_alerts),
                 subtitle = stringResource(R.string.inv_alerts_sub),

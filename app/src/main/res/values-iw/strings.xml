@@ -453,8 +453,8 @@
     <string name="rem_date_today">היום: %1$s</string>
     <string name="rem_date_tomorrow">מחר: %1$s</string>
     <string name="rem_date_in">בעוד %2$d ימים: %1$s</string>
-    <string name="settings_reminders">תזכורות</string>
-    <string name="settings_reminders_sub">מטלות, תאריכים משפחתיים ואירועים. מושהות בשבת ובחג.</string>
+    <string name="settings_reminders">תזכורות: מטלות</string>
+    <string name="settings_reminders_sub">כשמגיע הזמן של מטלה. כל התזכורות מושהות בשבת ובחג.</string>
 
     <!-- Kitchen (0.4) -->
     <string name="kit_title">מטבח</string>
@@ -902,7 +902,7 @@
     <string name="update_download">הורדה</string>
     <string name="update_later">אחר כך</string>
     <string name="whats_new_title">מה חדש בגרסה %1$s</string>
-    <string name="whats_new_body">2.7: תקרה חודשית כללית; סוגי הכנסה (בונוס, החזר מס, מתנה…); הכנסות חד-פעמיות צפויות ב\"הוצאות מתוכננות\"; \"משכורת לחודש\" וסכום משכורת שנלמד מ-3 החודשים האחרונים; חלון ההוספה נגלל ומסביר מה זה \"כל חודש\"; אפשר לאפשר צילום מסך במסכים רגישים בהגדרות.\n\nמשכנתא: מקלידים את חודש התשלום האחרון כמו בדוח הבנק — מספר התשלומים שנותרו מחושב לבד.\n\nהכסף נהיה חכם יותר:
+    <string name="whats_new_body">2.8: תזכורת מופיעה פעם אחת, בזמן המדויק, פותחת את הפריט עצמו ויש בה \"בוצע\" / \"שולם\" / \"מחר\", עם מתג לכל סוג. הודעות אשראי: זיהוי טוב יותר של בית העסק, אפשר לקבוע שם קבוע ולבדוק איך הודעה נקראת; זיכויים ומטבע חוץ נספרים נכון. בחשבונות יש כפתור \"שולם\", לרשומה קבועה אפשר לקבוע סיום, ובכסף יש ארבע לשוניות.\n\n2.7: תקרה חודשית כללית; סוגי הכנסה (בונוס, החזר מס, מתנה…); הכנסות חד-פעמיות צפויות ב\"הוצאות מתוכננות\"; \"משכורת לחודש\" וסכום משכורת שנלמד מ-3 החודשים האחרונים; חלון ההוספה נגלל ומסביר מה זה \"כל חודש\"; אפשר לאפשר צילום מסך במסכים רגישים בהגדרות.\n\nמשכנתא: מקלידים את חודש התשלום האחרון כמו בדוח הבנק — מספר התשלומים שנותרו מחושב לבד.\n\nהכסף נהיה חכם יותר:
 • כל חיוב כרטיס שומר את ה-SMS המקורי; חוקים מוסיפים חיובים לבד (עם ביטול), ו\"הכרטיסים שלי\" מפרידים כרטיסי עבודה.
 • מחזורי חיוב אשראי, סך חודשי ותשלומים.
 • משכנתא: מסלולים, לוח סילוקין, פריים ומדד שמתעדכנים לבד, סימולציית פירעון מוקדם.
@@ -2173,4 +2173,60 @@
     <string name="pl_received_q">%1$s — כמה התקבל?</string>
     <string name="secure_sensitive_setting">חסימת צילומי מסך במסכים רגישים</string>
     <string name="secure_sensitive_setting_sub">כסף, צ\'אט, סודות ומסמכים חוסמים צילום מסך גם כשההגדרה שלמעלה כבויה. כבו כדי לאפשר שם צילום מסך.</string>
+    <!-- 2.8 -->
+    <string name="al_add">שם</string>
+    <string name="al_button">שם קבוע</string>
+    <string name="al_contains">כשבהודעה כתוב</string>
+    <string name="al_contains_help">מספיק חלק מהטקסט, למשל שם העסק כמו שחברת האשראי כותבת אותו</string>
+    <string name="al_existing">לשנות גם רישומים שכבר בתקציב</string>
+    <string name="al_list">שמות בתי עסק</string>
+    <string name="al_list_help">חברות האשראי כותבות לפעמים שם אחר. קובעים שם פעם אחת, והוא חל על כל הודעה מכאן והלאה.</string>
+    <string name="al_name">לקרוא לו</string>
+    <string name="al_saved">השם הקבוע נשמר</string>
+    <string name="al_title">שם קבוע לבית עסק</string>
+    <string name="al_when">כשבהודעה כתוב \"%1$s\"</string>
+    <string name="al_with_cat">תמיד אותה קטגוריה</string>
+    <string name="bill_paid_msg">סומן כשולם</string>
+    <string name="bill_pay_title">%1$s — שולם</string>
+    <string name="bill_record">לרשום בתקציב</string>
+    <string name="bill_there">נראה שהתשלום הזה כבר בתקציב, ולכן הוא לא יירשם פעמיים.</string>
+    <string name="bill_waiting">התאריך עבר — שולם?</string>
+    <string name="budget_last_month">חודש אחרון</string>
+    <string name="budget_no_end">בלי סיום</string>
+    <string name="budget_refund_help">כסף שחזר מקטין את ההוצאות בקטגוריה שלו.</string>
+    <string name="budget_until">עד חודש…</string>
+    <string name="cs_in_message">בהודעה: %1$s</string>
+    <string name="cs_n_refund_title">זיכוי בכרטיס — להוסיף לתקציב?</string>
+    <string name="cs_refund">זיכוי</string>
+    <string name="cs_shekels_q">%1$s — כמה זה בשקלים?</string>
+    <string name="grp_analysis">ניתוח</string>
+    <string name="grp_budget">תקציב</string>
+    <string name="grp_fixed">קבועים</string>
+    <string name="grp_plan">תכנון</string>
+    <string name="rem_act_done">בוצע</string>
+    <string name="rem_act_paid">שולם</string>
+    <string name="rem_act_tomorrow">מחר</string>
+    <string name="rem_chore_q">זה בוצע?</string>
+    <string name="rem_evening_before">ערב לפני (20:00)</string>
+    <string name="rem_kind_dates">ימי הולדת ותאריכים</string>
+    <string name="rem_kind_events">אירועי יומן</string>
+    <string name="rem_kind_home">בית: אחריות, ערכות, ארוחות, סיכום שבועי</string>
+    <string name="rem_kind_money">חשבונות, תקרות ומשכורות</string>
+    <string name="rem_that_morning">בבוקר (8:00)</string>
+    <string name="rt_amount">סכום</string>
+    <string name="rt_ask">יחכה להחלטה שלך.</string>
+    <string name="rt_auto">חוק שלך יוסיף אותו לתקציב לבד.</string>
+    <string name="rt_by_alias">שם קבוע: \"%1$s\" ← %2$s</string>
+    <string name="rt_charge">חיוב בכרטיס</string>
+    <string name="rt_help">שום דבר לא נשמר מכאן.</string>
+    <string name="rt_ignore">חוק שלך מתעלם ממנו (נשמר בנדחו).</string>
+    <string name="rt_installments">תשלום</string>
+    <string name="rt_kind">מה זה</string>
+    <string name="rt_merchant">בית עסק</string>
+    <string name="rt_not_mine">הכרטיס לא ברשימת הכרטיסים שלך, ולכן תמיד ישאל.</string>
+    <string name="rt_nothing">לא זוהה כחיוב בכרטיס או כמשכורת.</string>
+    <string name="rt_paste">מדביקים כאן הודעה</string>
+    <string name="rt_raw">כמו בהודעה</string>
+    <string name="rt_statement">סך חודשי של הכרטיס</string>
+    <string name="rt_title">בדיקת זיהוי</string>
 </resources>

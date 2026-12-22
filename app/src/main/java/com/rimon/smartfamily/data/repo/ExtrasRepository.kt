@@ -162,7 +162,7 @@ class ExtrasRepository(private val db: AppDatabase, private val onLocalChange: (
         val cal = Calendar.getInstance().apply { clear(); set(year, month, 1) }
         val from = cal.timeInMillis
         cal.add(Calendar.MONTH, 1)
-        return db.budgetEntrys().observeMonth(familyId, from, cal.timeInMillis)
+        return db.budgetEntrys().observeMonth(familyId, from, cal.timeInMillis, "%04d-%02d".format(java.util.Locale.US, year, month + 1))
     }
     fun limits(familyId: String) = db.budgetLimits().observeForFamily(familyId)
     suspend fun saveEntry(e: BudgetEntryEntity) { db.budgetEntrys().upsert(e.copy(updatedAt = now(), dirty = true)); onLocalChange() }

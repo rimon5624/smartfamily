@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,13 @@ fun MoneyScreen(vm: RecordsViewModel, viewer: Viewer, startTab: Int, onBack: () 
     var addToGoal by remember { mutableStateOf<GoalEntity?>(null) }
     val tabs = listOf(stringResource(R.string.money_bills), stringResource(R.string.money_pocket), stringResource(R.string.money_goals), stringResource(R.string.money_splits))
     val canEdit = !viewer.isChild
+    var paying by remember { mutableStateOf<RecurringPaymentEntity?>(null) }
+    // 2.8: opened from a bill's reminder
+    val focus by com.rimon.smartfamily.MainActivity.focus.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(focus, payments) {
+        val id = focus?.takeIf { it.startsWith("bill:") }?.removePrefix("bill:") ?: return@LaunchedEffect
+        payments.firstOrNull { it.id == id }?.let { paying = it; com.rimon.smartfamily.MainActivity.focus.value = null }
+    }
     val today = LocalDate.now()
 
     ModuleScaffold(
@@ -91,12 +99,18 @@ fun MoneyScreen(vm: RecordsViewModel, viewer: Viewer, startTab: Int, onBack: () 
                         val next = runCatching { LocalDate.parse(p.nextDate) }.getOrNull()
                         val soon = next != null && !next.isAfter(today.plusDays(7))
                         Card(onClick = { if (canEdit) editPay = p }, colors = if (soon) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer) else CardDefaults.cardColors(), modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(p.title + if (!p.active) " (" + stringResource(R.string.money_paused) + ")" else "", style = MaterialTheme.typography.titleSmall)
                                     Text(listOfNotNull(next?.let { stringResource(R.string.money_next, "${it.dayOfMonth}/${it.monthValue}") }, periodLabel(p.period)).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(shekels(p.amount), fontWeight = FontWeight.Bold)
+                            }
+                            if (canEdit && p.active && soon) Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (next != null && next.isBefore(today)) Text(stringResource(R.string.bill_waiting), Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                FilledTonalButton(onClick = { paying = p }, modifier = Modifier.testTag("bill_paid")) { Text("✓ " + stringResource(R.string.rem_act_paid)) }
+                            }
                             }
                         }
                     }
@@ -181,6 +195,19 @@ fun MoneyScreen(vm: RecordsViewModel, viewer: Viewer, startTab: Int, onBack: () 
         }
     }
 
+    paying?.let { p ->
+        var amount by remember(p.id) { mutableStateOf(if (p.amount == 0.0) "" else p.amount.toString().removeSuffix(".0")) }
+        var record by remember(p.id) { mutableStateOf(true) }
+        var there by remember(p.id) { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(p.id) { if (vm.alreadyPaid(p)) { record = false; there = true } }
+        EditDialog(stringResource(R.string.bill_pay_title, p.title), (amount.toDoubleOrNull() ?: 0.0) > 0 || !record, { paying = null }, {
+            vm.pay(p, amount.toDoubleOrNull() ?: 0.0, record); paying = null
+        }) {
+            NumIn("₪", amount) { amount = it }
+            SwitchLine(stringResource(R.string.bill_record), record) { record = it }
+            if (there) Text(stringResource(R.string.bill_there), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
     editPay?.let { p ->
         var kind by remember { mutableStateOf(p.kind) }; var title by remember { mutableStateOf(p.title) }
         var amount by remember { mutableStateOf(if (p.amount == 0.0) "" else p.amount.toString()) }; var period by remember { mutableStateOf(p.period) }

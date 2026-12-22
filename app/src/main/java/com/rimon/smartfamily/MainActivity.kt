@@ -115,11 +115,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_FOCUS)?.takeIf { it.isNotBlank() }?.let { focus.value = it }
         intent.getStringExtra(EXTRA_ROUTE)?.let { pendingRoute.value = it }
     }
 
     companion object {
         const val EXTRA_ROUTE = "route"
+        /** 2.8: the item a reminder is about ("day:2026-12-22", "chore:id", "bill:id"); its screen opens it and clears this. */
+        const val EXTRA_FOCUS = "focus"
+        val focus = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
         /** A route asked for by a shortcut, widget, tile or notification; MainNav consumes it. */
         val pendingRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     }
@@ -127,7 +131,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) intent?.getStringExtra(EXTRA_ROUTE)?.let { pendingRoute.value = it }
+        if (savedInstanceState == null) {
+            intent?.getStringExtra(EXTRA_FOCUS)?.takeIf { it.isNotBlank() }?.let { focus.value = it }
+            intent?.getStringExtra(EXTRA_ROUTE)?.let { pendingRoute.value = it }
+        }
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val s = settings
@@ -135,6 +142,16 @@ class MainActivity : AppCompatActivity() {
                 themeMode = s?.themeMode ?: com.rimon.smartfamily.data.prefs.ThemeMode.SYSTEM,
                 dynamicColor = s?.dynamicColor == true,
             ) {
+                // 2.8: the clock and the navigation buttons follow the app's own theme. They followed the phone's, so with a light
+                // app on a dark phone (or the opposite) they were drawn in the background's colour and could not be seen.
+                val background = MaterialTheme.colorScheme.background
+                val lightBars = (0.299f * background.red + 0.587f * background.green + 0.114f * background.blue) > 0.5f
+                LaunchedEffect(lightBars) {
+                    val clear = android.graphics.Color.TRANSPARENT
+                    val style = if (lightBars) androidx.activity.SystemBarStyle.light(clear, clear) else androidx.activity.SystemBarStyle.dark(clear)
+                    enableEdgeToEdge(style, style)
+                    if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+                }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var crash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(CrashLog.take(this@MainActivity)) }
                     crash?.let { report ->

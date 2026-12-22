@@ -7,7 +7,9 @@ import com.rimon.smartfamily.R
  * 2.1 information architecture: a few areas built around what the family wants to do, instead of one module per table.
  * Each section is still switched on/off by its module, so every feature stays optional.
  */
-data class HubSection(val key: String, @StringRes val title: Int, val modules: Set<AppModule>, val tab: Int? = null)
+data class HubSection(val key: String, @StringRes val title: Int, val modules: Set<AppModule>, val tab: Int? = null,
+                      /** 2.8: areas with many sections show a few groups on top, and the sections of the chosen group under them. */
+                      @StringRes val group: Int? = null)
 
 enum class Hub(val key: String, @StringRes val title: Int, @StringRes val short: Int, val sections: List<HubSection>, val extras: List<AppModule> = emptyList()) {
     FOOD("food", R.string.hub_food, R.string.nav_food, listOf(
@@ -29,16 +31,16 @@ enum class Hub(val key: String, @StringRes val title: Int, @StringRes val short:
         HubSection("routines", R.string.sec_routines, setOf(AppModule.KIDS), tab = 0),
     )),
     MONEY("money", R.string.hub_money, R.string.nav_money, listOf(
-        HubSection("budget", R.string.sec_budget, setOf(AppModule.BUDGET)),
-        HubSection("analysis", R.string.sec_analysis, setOf(AppModule.BUDGET)),
-        HubSection("bills", R.string.sec_bills, setOf(AppModule.BUDGET), tab = 0),
-        HubSection("planned", R.string.sec_planned, setOf(AppModule.BUDGET)),
-        HubSection("income", R.string.sec_income, setOf(AppModule.BUDGET)),
-        HubSection("cards", R.string.sec_cards, setOf(AppModule.BUDGET)),
-        HubSection("mortgage", R.string.sec_mortgage, setOf(AppModule.BUDGET)),
-        HubSection("pocket", R.string.sec_pocket, setOf(AppModule.BUDGET, AppModule.KIDS), tab = 1),
-        HubSection("goals", R.string.sec_goals, setOf(AppModule.BUDGET), tab = 2),
-        HubSection("shared", R.string.sec_shared_costs, setOf(AppModule.BUDGET), tab = 3),
+        HubSection("budget", R.string.sec_budget, setOf(AppModule.BUDGET), group = R.string.grp_budget),
+        HubSection("analysis", R.string.sec_analysis, setOf(AppModule.BUDGET), group = R.string.grp_analysis),
+        HubSection("bills", R.string.sec_bills, setOf(AppModule.BUDGET), tab = 0, group = R.string.grp_fixed),
+        HubSection("planned", R.string.sec_planned, setOf(AppModule.BUDGET), group = R.string.grp_plan),
+        HubSection("income", R.string.sec_income, setOf(AppModule.BUDGET), group = R.string.grp_fixed),
+        HubSection("cards", R.string.sec_cards, setOf(AppModule.BUDGET), group = R.string.grp_budget),
+        HubSection("mortgage", R.string.sec_mortgage, setOf(AppModule.BUDGET), group = R.string.grp_fixed),
+        HubSection("pocket", R.string.sec_pocket, setOf(AppModule.BUDGET, AppModule.KIDS), tab = 1, group = R.string.grp_plan),
+        HubSection("goals", R.string.sec_goals, setOf(AppModule.BUDGET), tab = 2, group = R.string.grp_plan),
+        HubSection("shared", R.string.sec_shared_costs, setOf(AppModule.BUDGET), tab = 3, group = R.string.grp_plan),
     )),
     HOME("home", R.string.hub_home, R.string.nav_home_area, listOf(
         HubSection("appliances", R.string.sec_appliances, setOf(AppModule.APPLIANCES)),

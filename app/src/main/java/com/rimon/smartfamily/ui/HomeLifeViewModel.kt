@@ -156,11 +156,19 @@ class HomeLifeViewModel(app: Application) : AndroidViewModel(app) {
     fun saveReward(familyId: String, title: String, cost: Int) = launchSafe {
         repo.saveReward(RewardEntity(id = UUID.randomUUID().toString(), familyId = familyId, title = title, cost = cost))
     }
-    fun deleteReward(id: String) = launchSafe { repo.deleteReward(id) }
+    fun deleteReward(id: String) = launchSafe {
+        val before = c.db.rewards().get(id)
+        repo.deleteReward(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.rewards().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
     fun redeem(familyId: String, userId: String, reward: RewardEntity) = launchSafe { repo.redeem(familyId, userId, reward) }
 
     fun saveDate(d: FamilyDateEntity) = launchSafe { repo.saveDate(d) }
-    fun deleteDate(id: String) = launchSafe { repo.deleteDate(id) }
+    fun deleteDate(id: String) = launchSafe {
+        val before = c.db.familyDates().get(id)
+        repo.deleteDate(id)
+        if (before != null) Undo.offer(com.rimon.smartfamily.R.string.undo_deleted) { c.db.familyDates().upsert(before.copy(deletedAt = null, updatedAt = System.currentTimeMillis(), dirty = true)) }
+    }
     fun saveEvent(e: EventEntity) = launchSafe { repo.saveEvent(e) }
     fun deleteEvent(id: String) = launchSafe {
         val before = c.db.events().get(id)

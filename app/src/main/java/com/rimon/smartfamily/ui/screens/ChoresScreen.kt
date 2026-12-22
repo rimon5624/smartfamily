@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -102,6 +103,20 @@ fun ChoresScreen(vm: HomeLifeViewModel, viewer: Viewer, cityKey: String, onBack:
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
     val names = members.associate { it.userId to it.displayName }
+    // 2.8: opened from a chore's reminder
+    val focus by com.rimon.smartfamily.MainActivity.focus.collectAsState()
+    var asked by remember { mutableStateOf<ChoreEntity?>(null) }
+    LaunchedEffect(focus, chores) {
+        val id = focus?.takeIf { it.startsWith("chore:") }?.removePrefix("chore:") ?: return@LaunchedEffect
+        chores.firstOrNull { it.id == id }?.let { asked = it; com.rimon.smartfamily.MainActivity.focus.value = null }
+    }
+    asked?.let { ch ->
+        AlertDialog(onDismissRequest = { asked = null }, title = { Text(ch.title) }, text = { Text(stringResource(R.string.rem_chore_q)) },
+            confirmButton = { TextButton(onClick = { vm.complete(ch, viewer.userId, viewer.isChild); asked = null }) { Text("✓ " + stringResource(R.string.rem_act_done)) } },
+            dismissButton = { androidx.compose.foundation.layout.Row {
+                if (!viewer.isChild) TextButton(onClick = { vm.postponeToTomorrow(listOf(ch)); asked = null }) { Text(stringResource(R.string.rem_act_tomorrow)) }
+                TextButton(onClick = { asked = null }) { Text(stringResource(R.string.close)) } } })
+    }
     val busyToday by remember(viewer.familyId) { vm.eventsToday(viewer.familyId) }.collectAsState(initial = 0)
 
     Scaffold(
@@ -521,7 +536,7 @@ private fun PointsTab(vm: HomeLifeViewModel, viewer: Viewer, members: List<Membe
             onDismissRequest = { newGoal = false },
             title = { Text(stringResource(R.string.goal_points_new)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     androidx.compose.material3.OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.goal_points_title)) }, singleLine = true)
                     androidx.compose.material3.OutlinedTextField(target, { target = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.goal_points_target)) }, singleLine = true)
                     androidx.compose.material3.OutlinedTextField(reward, { reward = it }, label = { Text(stringResource(R.string.goal_points_reward)) }, singleLine = true)

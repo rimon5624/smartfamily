@@ -45,11 +45,19 @@ object IcsSubscriptions {
 
     /** Adds the calendar's new events (title + start not already there); returns how many. */
     suspend fun refreshOne(c: AppContainer, s: Sub): Int {
-        val parsed = fetch(s.url)
-        val existing = c.homeLife.allEventsForReminders().filter { it.familyId == s.familyId }.map { it.title to it.startAt }.toSet()
-        var n = 0
-        parsed.filter { (it.title to it.start) !in existing }.forEach { c.homeLife.saveEvent(Ics.toEntity(it, s.familyId, s.owner)); n++ }
+        val n = merge(c, s.familyId, s.owner, fetch(s.url))
         save(c.crypto, list(c.crypto).map { if (it.url == s.url) it.copy(last = System.currentTimeMillis()) else it })
+        return n
+    }
+
+    /** Adds what is new. Returns how many events were added. */
+    internal suspend fun merge(c: AppContainer, familyId: String, owner: String, parsed: List<Ics.Parsed>): Int {
+        // 2.8: events deleted here stay deleted, and a repeat that ended in the calendar ends here too
+        val known = c.db.events().fromCalendars(familyId).groupBy { it.title to it.startAt }
+        val existing = c.homeLife.allEventsForReminders().filter { it.familyId == familyId }.map { it.title to it.startAt }.toSet() + known.keys
+        parsed.forEach { p -> known[p.title to p.start]?.firstOrNull { it.deletedAt == null && it.untilAt != p.until }?.let { c.homeLife.saveEvent(it.copy(untilAt = p.until)) } }
+        var n = 0
+        parsed.filter { (it.title to it.start) !in existing }.forEach { c.homeLife.saveEvent(Ics.toEntity(it, familyId, owner)); n++ }
         return n
     }
 

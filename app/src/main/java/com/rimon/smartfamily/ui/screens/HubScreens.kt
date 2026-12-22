@@ -1,6 +1,7 @@
 package com.rimon.smartfamily.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,7 +102,19 @@ fun HubScreen(
                         help.value?.let { HelpButton(it) }
                     },
                 )
-                if (sections.size > 1 && sel != null) {
+                val groups = sections.mapNotNull { it.group }.distinct()
+                if (sel != null && groups.size > 1) {
+                    // 2.8: groups (always all visible), then the sections of this group
+                    androidx.compose.material3.TabRow(selectedTabIndex = groups.indexOf(sel.group).coerceAtLeast(0)) {
+                        groups.forEach { g -> Tab(selected = g == sel.group, onClick = { if (g != sel.group) onSelect(sections.first { it.group == g }.key) },
+                            modifier = Modifier.testTag("grp_" + sections.first { it.group == g }.key), text = { Text(stringResource(g), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }) }
+                    }
+                    val inGroup = sections.filter { it.group == sel.group }
+                    if (inGroup.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        inGroup.forEach { s ->
+                            androidx.compose.material3.FilterChip(s == sel, { onSelect(s.key) }, { Text(stringResource(s.title)) }, modifier = Modifier.testTag("sec_${s.key}")) }
+                    }
+                } else if (sections.size > 1 && sel != null) {
                     ScrollableTabRow(selectedTabIndex = sections.indexOf(sel), edgePadding = 12.dp) {
                         sections.forEach { s -> Tab(selected = s == sel, onClick = { onSelect(s.key) }, modifier = Modifier.testTag("sec_${s.key}"), text = { Text(stringResource(s.title), maxLines = 1) }) }
                     }

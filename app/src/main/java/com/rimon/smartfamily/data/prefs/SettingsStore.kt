@@ -34,6 +34,11 @@ data class AppSettings(
     val expiryAlerts: Boolean = true,
     val zmanimCity: String = "jerusalem",
     val choreReminders: Boolean = true,
+    // 2.8: a switch for each kind (before, the chores switch turned all of them off)
+    val remindDates: Boolean = true,
+    val remindEvents: Boolean = true,
+    val remindMoney: Boolean = true,
+    val remindHome: Boolean = true,
     val homeConnectClientId: String = "",
     // 1.0
     val appLock: Boolean = false,
@@ -83,6 +88,7 @@ class SettingsStore(private val context: Context) {
         val expiryAlerts = booleanPreferencesKey("expiry_alerts")
         val zmanimCity = stringPreferencesKey("zmanim_city")
         val choreReminders = booleanPreferencesKey("chore_reminders")
+        fun remind(kind: String) = booleanPreferencesKey("remind_$kind")
         val homeConnectClientId = stringPreferencesKey("home_connect_client_id")
         val appLock = booleanPreferencesKey("app_lock")
         val lockMinutes = androidx.datastore.preferences.core.intPreferencesKey("lock_minutes")
@@ -125,6 +131,10 @@ class SettingsStore(private val context: Context) {
         expiryAlerts = this[K.expiryAlerts] ?: true,
         zmanimCity = this[K.zmanimCity] ?: "jerusalem",
         choreReminders = this[K.choreReminders] ?: true,
+        remindDates = this[K.remind("dates")] ?: this[K.choreReminders] ?: true,
+        remindEvents = this[K.remind("events")] ?: this[K.choreReminders] ?: true,
+        remindMoney = this[K.remind("money")] ?: this[K.choreReminders] ?: true,
+        remindHome = this[K.remind("home")] ?: this[K.choreReminders] ?: true,
         homeConnectClientId = this[K.homeConnectClientId] ?: "",
         appLock = this[K.appLock] ?: false,
         lockMinutes = this[K.lockMinutes] ?: 1,
@@ -181,7 +191,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setModuleOrder(v: String) = context.dataStore.edit { it[K.moduleOrder] = v }
     suspend fun setExpiryAlerts(v: Boolean) = context.dataStore.edit { it[K.expiryAlerts] = v }
     suspend fun setZmanimCity(v: String) = context.dataStore.edit { it[K.zmanimCity] = v }
-    suspend fun setChoreReminders(v: Boolean) = context.dataStore.edit { it[K.choreReminders] = v }
+    /** Chores only (2.8): the other kinds keep what they had. */
+    suspend fun setChoreReminders(v: Boolean) = context.dataStore.edit { p ->
+        listOf("dates", "events", "money", "home").forEach { k -> if (p[K.remind(k)] == null) p[K.remind(k)] = p[K.choreReminders] ?: true }
+        p[K.choreReminders] = v
+    }
+    suspend fun setRemind(kind: String, v: Boolean) = context.dataStore.edit { it[K.remind(kind)] = v }
     suspend fun setHomeConnectClientId(v: String) = context.dataStore.edit { it[K.homeConnectClientId] = v.trim() }
     suspend fun setAccountEmail(v: String) = context.dataStore.edit { it[K.accountEmail] = v }
 
