@@ -71,13 +71,18 @@ class BottomReachTest {
         val problems = mutableListOf<String>()
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
             var navInset = 0; var winH = 0; var top = 0; var ime = -1
-            sc.onActivity { a ->
-                val ins = ViewCompat.getRootWindowInsets(a.window.decorView)
-                navInset = ins?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-                winH = a.window.decorView.height
-                ime = ins?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: -1
-                top = ins?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
-            }
+            // the emulator may still be switching its navigation bar
+            val until = System.currentTimeMillis() + 15_000
+            do {
+                Thread.sleep(500)
+                sc.onActivity { a ->
+                    val ins = ViewCompat.getRootWindowInsets(a.window.decorView)
+                    navInset = ins?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+                    winH = a.window.decorView.height
+                    ime = ins?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: -1
+                    top = ins?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+                }
+            } while ((navInset == 0 || top == 0) && System.currentTimeMillis() < until)
             assertTrue("3-button navigation should be on (bottom inset $navInset)", navInset > 0)
             val routes = listOf("today", "hub_home", "hub_food", "hub_money", "hub_tasks", "hub_calendar", "family",
                 "settings", "families", "ai", "notify_check", "transcription", "smarthome", "cloud", "backup", "prices", "parcels", "appliance/dryer-test",
