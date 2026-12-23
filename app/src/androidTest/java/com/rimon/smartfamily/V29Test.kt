@@ -192,7 +192,7 @@ class V29Test {
         assertEquals(listOf(listOf("3239"), listOf("איקאה"), listOf("מאפיית שיבולת השרון"), listOf("home.diy")), got)
     }
 
-    private fun has(t: String) = compose.onAllNodesWithTag(t, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(t: String) = runCatching { compose.onAllNodesWithTag(t, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
     private fun go(r: String) { MainActivity.pendingRoute.value = r; compose.waitForIdle(); Thread.sleep(1200) }
     private fun shot(n: String) {
         compose.waitForIdle(); Thread.sleep(600)
