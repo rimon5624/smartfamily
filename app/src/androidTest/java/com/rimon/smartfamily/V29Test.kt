@@ -3,6 +3,7 @@ package com.rimon.smartfamily
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -280,7 +281,7 @@ class V29Test {
                 go("money/0"); compose.waitUntil(8_000) { has("module_fab") }; compose.onNodeWithTag("module_fab").performClick()
                 compose.waitUntil(5_000) { has("bill_category") }
                 compose.onAllNodes(hasSetTextAction()).onFirst().performClick(); compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("ארנונה ומים")
-                compose.onNodeWithText(ctx.getString(R.string.bsub_arnona), substring = true).assertExists()
+                compose.onNodeWithTag("bill_category").performScrollTo().assertTextContains(ctx.getString(R.string.bsub_arnona), substring = true)
                 compose.onNodeWithTag("bill_category").performScrollTo().performClick()
                 compose.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performClick(); Thread.sleep(2500); shot("4_long_dialog_keyboard")
                 val top = compose.onAllNodesWithTag("dialog_title", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionOnScreen.y
