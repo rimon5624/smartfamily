@@ -65,6 +65,7 @@ class V29Test {
     private lateinit var me: String
 
     @Before fun setUp() = runBlocking<Unit> {
+        MainActivity.pendingRoute.value = null; MainActivity.focus.value = null
         c.settings.setOnboardingDone(true); c.settings.setLastSeenVersion(BuildConfig.VERSION_NAME); c.settings.setUpdateChecks(false); c.settings.setAppLock(false)
         if (c.db.families().all().none { it.deletedAt == null }) c.settings.setActiveFamily(c.families.createFamily("משפחת בדיקה", AppModule.entries.toSet()).id)
         fam = c.settings.current().activeFamilyId; me = c.settings.current().userId
@@ -293,7 +294,8 @@ class V29Test {
                 go("money/1"); compose.waitUntil(8_000) { has("pocket_row") }
                 compose.onAllNodesWithTag("pocket_row").onFirst().performScrollTo().performClick(); Thread.sleep(800); shot("5_pocket_edit")
                 compose.onAllNodesWithText(ctx.getString(R.string.delete)).onFirst().assertExists()
-                compose.onAllNodesWithText(ctx.getString(R.string.cancel)).onFirst().performClick()
+                // Back closes the dialog only, not the screen behind it
+                backOnDialog(ctx.getString(R.string.delete)); compose.waitUntil(5_000) { !has("dialog_title") }; assertTrue(has("pocket_row"))
             }
         } finally { runBlocking {
             c.db.mortgageTracks().get("v29-t3")?.let { c.db.mortgageTracks().upsert(it.copy(deletedAt = 1L)) }
