@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
@@ -73,7 +74,7 @@ fun ModuleScaffold(title: String, help: Int, onBack: () -> Unit, tabs: List<Stri
                 actions = { HelpButton(help) },
             )
         },
-        floatingActionButton = { if (fabLabel != null) ExtendedFloatingActionButton(onClick = onFab, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(fabLabel) }) },
+        floatingActionButton = { if (fabLabel != null) ExtendedFloatingActionButton(modifier = Modifier.testTag("module_fab"), onClick = onFab, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(fabLabel) }) },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
             if (tabs.size > 1 && com.rimon.smartfamily.ui.components.LocalFixedTab.current == null) TabRow(tab) { tabs.forEachIndexed { i, t -> Tab(tab == i, { onTab(i) }, text = { Text(t, maxLines = 1) }) } }

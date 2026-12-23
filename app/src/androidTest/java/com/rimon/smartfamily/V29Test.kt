@@ -206,8 +206,10 @@ class V29Test {
             rate = 4.5, monthsLeft = 240, payDay = 1, createdBy = me)
         val bill = RecurringPaymentEntity(id = "v29-mb", familyId = fam, title = ctx.getString(R.string.mg_bill_title), amount = 1.0, nextDate = today.toString(), category = Mortgage.CAT, createdBy = me)
         c.db.budgetEntrys().get(Mortgage.entryId(fam, ym))?.let { c.db.openHelper.writableDatabase.execSQL("DELETE FROM budget_entries WHERE id = '${it.id}'") }
+        val others = c.db.mortgageTracks().observeForFamily(fam).first()   // tracks of the other tests step aside
         c.db.mortgageTracks().upsert(t); c.db.recurringPayments().upsert(bill)
         try {
+            others.forEach { c.db.mortgageTracks().upsert(it.copy(deletedAt = 1L)) }
             Mortgage.record(ctx)
             val e = c.db.budgetEntrys().get(Mortgage.entryId(fam, ym))!!
             val pay = Mortgage.paymentIn(listOf(t), ym, null, null)!!
@@ -222,6 +224,7 @@ class V29Test {
             assertTrue(c.db.budgetEntrys().get(e.id)!!.deletedAt != null)
             assertNull(Mortgage.paymentIn(listOf(t.copy(kind = "PRIME", rate = -0.75)), ym, null, null))
         } finally {
+            others.forEach { c.db.mortgageTracks().upsert(it) }
             c.db.mortgageTracks().upsert(t.copy(deletedAt = 1L)); c.db.recurringPayments().upsert(bill.copy(deletedAt = 1L))
             c.db.openHelper.writableDatabase.execSQL("DELETE FROM budget_entries WHERE id = '${Mortgage.entryId(fam, ym)}'")
         }
@@ -274,7 +277,7 @@ class V29Test {
                 go("finance/mortgage"); compose.waitUntil(8_000) { has("mg_auto") }; shot("2_mortgage")
                 go("finance/analysis"); shot("3_analysis")
                 // a new bill: the category follows its name
-                go("money/0"); compose.onAllNodesWithText(ctx.getString(R.string.budget_add)).onFirst().performClick()
+                go("money/0"); compose.waitUntil(8_000) { has("module_fab") }; compose.onNodeWithTag("module_fab").performClick()
                 compose.waitUntil(5_000) { has("bill_category") }
                 compose.onAllNodes(hasSetTextAction()).onFirst().performClick(); compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("ארנונה ומים")
                 compose.onNodeWithText(ctx.getString(R.string.bsub_arnona), substring = true).assertExists()
