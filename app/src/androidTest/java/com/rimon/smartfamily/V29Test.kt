@@ -57,6 +57,7 @@ import java.time.ZoneId
 @RunWith(AndroidJUnit4::class)
 class V29Test {
     @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val perm: androidx.test.rule.GrantPermissionRule = androidx.test.rule.GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS)
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
     private val c get() = (ctx as SmartFamilyApp).container
     private val zone = ZoneId.systemDefault()
