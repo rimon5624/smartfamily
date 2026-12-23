@@ -31,7 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -159,6 +159,8 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
     val planned by remember(viewer.familyId) { vm.planned(viewer.familyId) }.collectAsState(initial = emptyList())
     val incomes by remember(viewer.familyId) { vm.incomes(viewer.familyId) }.collectAsState(initial = emptyList())
     val tracks by remember(viewer.familyId) { vm.tracks(viewer.familyId) }.collectAsState(initial = emptyList())
+    val prime by vm.prime.collectAsState()
+    val cpi by vm.cpi.collectAsState()
     val maaserOn by vm.maaserOn.collectAsState()
     val maaserPct by vm.maaserPercent.collectAsState()
     LaunchedEffect(Unit) { CardSpend.load(context); CardSpend.refreshDeleted(context); vm.refreshRates() }
@@ -209,9 +211,10 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
                 KeyValue(stringResource(R.string.an_left), ils(income - expense), strong = true)
                 if (income > 0) Text(stringResource(R.string.an_saving_rate, Finance.savingsRate(income, expense)), style = MaterialTheme.typography.bodySmall)
                 if (current) {
-                    val end = ym.atEndOfMonth()
-                    val fixedToCome = bills.filter { it.deletedAt == null && it.active && runCatching { LocalDate.parse(it.nextDate) }.getOrNull()?.let { d -> d.isAfter(today) && !d.isAfter(end) } == true }.sumOf { it.amount }
-                    val plannedNow = planned.filter { it.status == "PLANNED" && it.targetMonth == ym.toString() && it.parentId.isBlank() && !Finance.isIncomeCat(it.category) }.sumOf { it.estimate }
+                    // 2.9: also what is due today, what waits for "Paid", and the mortgage — the same list as in the budget
+                    val toCome = com.rimon.smartfamily.smart.ToCome.of(raw, bills, tracks, planned, today, prime, cpi, stringResource(R.string.mg_bill_title))
+                    val fixedToCome = com.rimon.smartfamily.smart.ToCome.sum(toCome.filter { it.kind != "PLANNED" })
+                    val plannedNow = com.rimon.smartfamily.smart.ToCome.sum(toCome.filter { it.kind == "PLANNED" })
                     val f = Finance.forecast(entries, today, fixedToCome, plannedNow)
                     HorizontalDivider()
                     KeyValue(stringResource(R.string.an_forecast), ils(f), strong = true)
@@ -332,7 +335,7 @@ private fun CashflowCard(vm: FinanceViewModel, ym: YearMonth, entries: List<Fina
     val mortgageName = stringResource(R.string.mg_bill_title)
     val inBills = bills.any { it.deletedAt == null && it.active && (it.category == "housing.mortgage" || it.title == mortgageName) }
     if (tracks.isNotEmpty() && !inBills) {
-        val pay = tracks.filter { it.deletedAt == null }.sumOf { Finance.payment(vm.current(it)) }
+        val pay = com.rimon.smartfamily.smart.Mortgage.paymentIn(tracks, ym, vm.prime.value, vm.cpi.value) ?: 0.0
         if (pay > 0) rows += Flow(tracks.first().payDay.coerceIn(1, ym.lengthOfMonth()), "🏠 " + stringResource(R.string.mg_bill_title), pay, false)
     }
     planned.filter { it.status == "PLANNED" && it.targetMonth == ym.toString() && it.parentId.isBlank() }.forEach { p ->
@@ -489,7 +492,10 @@ private fun MortgageSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -
     var editRate by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(viewer.familyId) { setFab { editing = vm.newTrack(viewer.familyId, viewer.userId) }; vm.refreshRates() }
     val cur = tracks.map { it to vm.current(it) }
+    val known = tracks.all { com.rimon.smartfamily.smart.Mortgage.known(it, prime) }
     val totalPay = cur.sumOf { Finance.payment(it.second) }
+    val bills by remember(viewer.familyId) { vm.bills(viewer.familyId) }.collectAsState(initial = emptyList())
+    val billTitle = stringResource(R.string.mg_bill_title)
     LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionCard(stringResource(R.string.mg_rates)) {
@@ -506,13 +512,16 @@ private fun MortgageSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -
         }
         if (tracks.isNotEmpty()) item {
             SectionCard(stringResource(R.string.mg_total)) {
-                KeyValue(stringResource(R.string.mg_payment), ils(totalPay), strong = true)
+                KeyValue(stringResource(R.string.mg_payment), if (known) ils(totalPay) else "—", strong = true)
+                if (!known) Text("⚠️ " + stringResource(R.string.mg_prime_missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.clickable(enabled = !viewer.isChild) { editRate = "prime" })
                 KeyValue(stringResource(R.string.mg_balance), ils(cur.sumOf { it.second.balance }))
-                KeyValue(stringResource(R.string.mg_interest_left), ils(cur.sumOf { Finance.interestLeft(it.second) }))
+                KeyValue(stringResource(R.string.mg_interest_left), if (known) ils(cur.sumOf { Finance.interestLeft(it.second) }) else "—")
                 val months = cur.maxOfOrNull { it.second.months } ?: 0
                 val end = LocalDate.now(vm.zone).plusMonths(months.toLong())
                 KeyValue(stringResource(R.string.mg_end), "${end.monthValue}/${end.year}")
-                if (!viewer.isChild) OutlinedButton(onClick = { vm.addMortgageBill(viewer.familyId, viewer.userId, totalPay, tracks.first().payDay) }) { Text(stringResource(R.string.mg_add_bill)) }
+                Text("✓ " + stringResource(R.string.mg_auto, com.rimon.smartfamily.smart.Mortgage.payDate(tracks, java.time.YearMonth.now()).dayOfMonth), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mg_auto"))
+                if (!viewer.isChild && known && bills.none { com.rimon.smartfamily.smart.Mortgage.isBill(it, billTitle) }) OutlinedButton(onClick = { vm.addMortgageBill(viewer.familyId, viewer.userId, totalPay, tracks.first().payDay) }) { Text(stringResource(R.string.mg_add_bill)) }
             }
         }
         if (tracks.isEmpty()) item { Text(stringResource(R.string.mg_empty), Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -522,17 +531,18 @@ private fun MortgageSection(vm: FinanceViewModel, viewer: Viewer, setFab: ((() -
                     Text(t.name.ifBlank { stringResource(kindLabel(t.kind)) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     if (t.kind == "PRIME" && prime == null) Text("⚠️ " + stringResource(R.string.mg_prime_missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.clickable(enabled = !viewer.isChild) { editRate = "prime" })
-                    Text(stringResource(kindLabel(t.kind)) + " · " + "%.2f%%".format(c.yearlyRate) + " · " + stringResource(R.string.mg_months_left, c.months) +
+                    Text(stringResource(kindLabel(t.kind)) + " · " + (if (com.rimon.smartfamily.smart.Mortgage.known(t, prime)) "%.2f%%".format(c.yearlyRate) else "—") + " · " + stringResource(R.string.mg_months_left, c.months) +
                         (runCatching { Finance.lastPayment(LocalDate.parse(t.balanceDate), t.payDay, t.monthsLeft) }.getOrNull()?.let { " (" + stringResource(R.string.mg_until, "${it.monthValue}/${it.year}") + ")" } ?: "") +
                         " · " + stringResource(if (t.method == "EQUAL_PRINCIPAL") R.string.mg_equal_principal else R.string.mg_spitzer), style = MaterialTheme.typography.bodySmall)
-                    KeyValue(stringResource(R.string.mg_payment), ils(Finance.payment(c)), strong = true)
+                    val ok = com.rimon.smartfamily.smart.Mortgage.known(t, prime)
+                    KeyValue(stringResource(R.string.mg_payment), if (ok) ils(Finance.payment(c)) else "—", strong = true)
                     KeyValue(stringResource(R.string.mg_balance), ils(c.balance))
-                    KeyValue(stringResource(R.string.mg_interest_left), ils(Finance.interestLeft(c)))
+                    KeyValue(stringResource(R.string.mg_interest_left), if (ok) ils(Finance.interestLeft(c)) else "—")
                     TextButton(onClick = { schedule = t }) { Text(stringResource(R.string.mg_schedule)) }
                 }
             }
         }
-        if (tracks.isNotEmpty()) item { PrepayCard(cur.map { it.second }) }
+        if (tracks.isNotEmpty() && known) item { PrepayCard(cur.map { it.second }) }
     }
     editing?.let { t -> TrackDialog(t, prime, onDismiss = { editing = null }, onDelete = { vm.deleteTrack(t); editing = null }) { vm.saveTrack(it); editing = null } }
     schedule?.let { t -> ScheduleDialog(vm.current(t)) { schedule = null } }

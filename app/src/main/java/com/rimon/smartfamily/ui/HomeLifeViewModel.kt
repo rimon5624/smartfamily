@@ -131,8 +131,8 @@ class HomeLifeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun complete(ch: ChoreEntity, doneBy: String, needsApproval: Boolean) = launchSafe {
-        repo.complete(ch.id, doneBy, needsApproval, city())
-        _messages.tryEmit(UiMessage.Res(R.string.chores_done))
+        val marked = repo.complete(ch.id, doneBy, needsApproval, city(), seen = ch.lastDoneAt ?: 0L)
+        _messages.tryEmit(UiMessage.Res(if (marked) R.string.chores_done else R.string.rem_already))
     }
 
     fun snooze(id: String) = launchSafe { repo.snooze(id, 3) }

@@ -1,6 +1,5 @@
 package com.rimon.smartfamily.ui.screens
 
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import com.rimon.smartfamily.ui.components.SfTopAppBar
 import android.graphics.Bitmap
@@ -20,7 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,7 +87,7 @@ fun EditDialog(title: String, canSave: Boolean, onDismiss: () -> Unit, onSave: (
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } },
+        text = { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } },
         confirmButton = { TextButton(enabled = canSave, onClick = onSave) { Text(stringResource(R.string.save)) } },
         dismissButton = {
             androidx.compose.foundation.layout.Row {

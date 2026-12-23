@@ -8,7 +8,6 @@ import com.rimon.smartfamily.sync.SyncScheduler
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.UUID
 import kotlin.math.abs
 
 /** 2.8: "Paid" on a bill or a subscription — written into the budget once, and the next date moves on. */
@@ -25,35 +24,45 @@ object Bills {
     suspend fun already(c: Context, p: RecurringPaymentEntity, amount: Double): BudgetEntryEntity? {
         val k = (c.applicationContext as SmartFamilyApp).container
         val today = LocalDate.now(zone)
-        val title = p.title.trim().lowercase()
-        return k.db.budgetEntrys().allForFamily(p.familyId).firstOrNull { e ->
-            if (e.kind != "EXPENSE") return@firstOrNull false
-            val note = e.note.lowercase()
-            val same = title.isNotBlank() && (note.contains(title) || (note.length >= 3 && title.contains(note)))
-            val day = Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate()
-            if (e.monthly) same && (e.untilMonth.isBlank() || e.untilMonth >= today.toString().take(7))
-            else day.isAfter(today.minusDays(GRACE_DAYS + 5)) && same && abs(e.amount - amount) <= amount * 0.15
-        }
+        return k.db.budgetEntrys().allForFamily(p.familyId).firstOrNull { looksPaid(it, p, amount, today.minusDays(GRACE_DAYS + 4), today) }
     }
 
-    data class Paid(val before: RecurringPaymentEntity, val entryId: String?)
+    /** Does [e] look like the payment [p] — the same name and about the same amount since [from], or a fixed monthly entry? */
+    fun looksPaid(e: BudgetEntryEntity, p: RecurringPaymentEntity, amount: Double, from: LocalDate, today: LocalDate): Boolean {
+        if (e.kind != "EXPENSE" || e.deletedAt != null) return false
+        val title = p.title.trim().lowercase()
+        val note = e.note.lowercase()
+        val same = title.isNotBlank() && (note.contains(title) || (note.length >= 3 && title.contains(note)))
+        if (!same) return false
+        val day = Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate()
+        return if (e.monthly) e.untilMonth.isBlank() || e.untilMonth >= today.toString().take(7)
+        else !day.isBefore(from) && abs(e.amount - amount) <= amount * 0.15
+    }
+
+    /** [stale] = it was already paid (on another phone, or from an older notification): nothing was changed. */
+    data class Paid(val before: RecurringPaymentEntity, val entryId: String?, val stale: Boolean = false)
 
     suspend fun pay(c: Context, p: RecurringPaymentEntity, amount: Double, record: Boolean): Paid {
         val k = (c.applicationContext as SmartFamilyApp).container
         val now = System.currentTimeMillis()
         val me = k.settings.current().userId
-        val id = if (record && amount > 0) UUID.randomUUID().toString() else null
+        // 2.9: [p] may be an old copy — if the date has already moved on, this payment was already marked
+        val current = k.db.recurringPayments().get(p.id)
+        if (current == null || current.deletedAt != null || current.nextDate != p.nextDate) return Paid(p, null, stale = true)
+        // the same id on every phone: two parents who mark the same payment write one entry
+        val id = if (record && amount > 0) "bill|${p.id}|${p.nextDate}" else null
         if (id != null) k.db.budgetEntrys().upsert(BudgetEntryEntity(id = id, familyId = p.familyId, kind = "EXPENSE", amount = amount, category = category(p),
             note = p.title, date = now, payer = me, createdBy = me, dirty = true))
         val limit = LocalDate.now(zone).minusDays(GRACE_DAYS)
         var next = step(runCatching { LocalDate.parse(p.nextDate) }.getOrDefault(LocalDate.now(zone)), p.period)
         while (next.isBefore(limit)) next = step(next, p.period)
-        k.db.recurringPayments().upsert(p.copy(nextDate = next.toString(), updatedAt = now, dirty = true))
+        k.db.recurringPayments().upsert(current.copy(nextDate = next.toString(), updatedAt = now, dirty = true))
         SyncScheduler.requestSoon(c)
         return Paid(p, id)
     }
 
     suspend fun undo(c: Context, x: Paid) {
+        if (x.stale) return
         val k = (c.applicationContext as SmartFamilyApp).container
         val now = System.currentTimeMillis()
         k.db.recurringPayments().upsert(x.before.copy(updatedAt = now, dirty = true))

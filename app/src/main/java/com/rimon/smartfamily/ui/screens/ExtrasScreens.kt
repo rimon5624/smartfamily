@@ -43,7 +43,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -524,14 +524,27 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                 // BUD-3 forecast and 6-month comparison
                 val isThisMonth = year == now.get(Calendar.YEAR) && month == now.get(Calendar.MONTH)
                 val allForForecast by remember(viewer.familyId) { vm.allBudget(viewer.familyId) }.collectAsState(initial = emptyList())
+                // 2.9: what is still going to leave the account this month — the mortgage, bills and planned expenses
+                val bills by remember(viewer.familyId) { vm.bills(viewer.familyId) }.collectAsState(initial = emptyList())
+                val tracks by remember(viewer.familyId) { vm.tracks(viewer.familyId) }.collectAsState(initial = emptyList())
+                val plannedItems by remember(viewer.familyId) { vm.plannedItems(viewer.familyId) }.collectAsState(initial = emptyList())
+                val tick by vm.ratesTick.collectAsState()
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val mortgageTitle = stringResource(R.string.mg_bill_title)
+                androidx.compose.runtime.LaunchedEffect(viewer.familyId, tracks.isNotEmpty()) { if (tracks.isNotEmpty() && !viewer.isChild) vm.refreshMortgage() }
+                val toCome = remember(allForForecast, bills, tracks, plannedItems, tick) {
+                    com.rimon.smartfamily.smart.ToCome.of(allForForecast, bills, tracks, plannedItems, java.time.LocalDate.now(),
+                        com.rimon.smartfamily.smart.Rates.prime(ctx), com.rimon.smartfamily.smart.Rates.cpi(ctx), mortgageTitle)
+                }
+                if (isThisMonth && toCome.isNotEmpty()) ToComeCard(toCome, income - expense)
                 // 2.7: the same forecast as the analysis screen — today's pace blended with the 3-month habit
-                val forecast = remember(allForForecast) {
+                val forecast = remember(allForForecast, toCome) {
                     val z = java.time.ZoneId.systemDefault()
                     com.rimon.smartfamily.smart.Finance.forecast(allForForecast.filter { it.deletedAt == null }.map {
                         com.rimon.smartfamily.smart.Finance.Entry(it.amount, it.category, it.note, java.time.Instant.ofEpochMilli(it.date).atZone(z).toLocalDate(), it.kind == "INCOME", it.monthly, until = it.untilMonth)
-                    }, java.time.LocalDate.now(z), 0.0, 0.0)
+                    }, java.time.LocalDate.now(z), com.rimon.smartfamily.smart.ToCome.sum(toCome.filter { it.kind != "PLANNED" }), com.rimon.smartfamily.smart.ToCome.sum(toCome.filter { it.kind == "PLANNED" }))
                 }
-                if (isThisMonth && expense > 0) {
+                if (isThisMonth && (expense > 0 || toCome.isNotEmpty())) {
                     Text(stringResource(R.string.budget_forecast, money(forecast)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                 }
                 // 2.7: the overall monthly cap
@@ -542,7 +555,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                         Row { Text("Σ " + stringResource(R.string.budget_total), Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.budget_total_of, money(expense), money(totalCap))) }
                         LinearProgressIndicator(progress = { (expense / totalCap).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             color = if (over || expense >= totalCap * 0.8) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                        if (isThisMonth && expense > 0) {
+                        if (isThisMonth && (expense > 0 || toCome.isNotEmpty())) {
                             val f = maxOf(forecast, expense)
                             Text(if (f > totalCap) stringResource(R.string.budget_total_will_exceed, money(f - totalCap)) else stringResource(R.string.budget_total_left, money(totalCap - expense)),
                                 style = MaterialTheme.typography.labelMedium, color = if (f > totalCap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -606,6 +619,29 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
     editing?.let { e -> BudgetEntryDialog(e, onDismiss = { editing = null }, onDelete = { vm.deleteEntry(e); editing = null }) { vm.saveEntry(it); editing = null } }
     limitFor?.let { k ->
         LimitDialog(k, limits.firstOrNull { it.category == k }?.monthly ?: 0.0, onDismiss = { limitFor = null }) { cat, v -> vm.setLimit(viewer.familyId, cat, v); limitFor = null }
+    }
+}
+
+/** 2.9 "Still to leave this month": each payment with its day, and what is left after all of them. */
+@Composable
+private fun ToComeCard(items: List<com.rimon.smartfamily.smart.ToCome.Item>, balance: Double) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val sum = com.rimon.smartfamily.smart.ToCome.sum(items)
+    Card(onClick = { open = !open }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("budget_to_come")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row { Text(stringResource(R.string.tc_title), Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text(money(sum), fontWeight = FontWeight.SemiBold) }
+            (if (open) items else items.take(3)).forEach { i ->
+                Row {
+                    Text((when (i.kind) { "MORTGAGE" -> "🏠 "; "PLANNED" -> "🗓 "; else -> "🧾 " }) + i.title + (i.date?.let { " · ${it.dayOfMonth}/${it.monthValue}" } ?: ""), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    if (i.amount != null) Text(money(i.amount), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (i.amount == null) Text("⚠️ " + stringResource(R.string.tc_prime_missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.clickable { com.rimon.smartfamily.MainActivity.pendingRoute.value = "finance/mortgage" })
+            }
+            if (items.size > 3 && !open) Text(stringResource(R.string.tc_more, items.size - 3), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            androidx.compose.material3.HorizontalDivider()
+            Row { Text(stringResource(R.string.tc_left), Modifier.weight(1f)); Text(money(balance - sum), fontWeight = FontWeight.Bold, color = if (balance - sum < 0) MaterialTheme.colorScheme.error else Color.Unspecified) }
+        }
     }
 }
 

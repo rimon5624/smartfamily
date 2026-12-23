@@ -46,8 +46,10 @@ object Reminders {
     /**
      * [key] = shown once; [slot] = its place in the notification shade (a newer reminder of the same item replaces the older);
      * [route] and [focus] = what a tap opens; [action] = DONE (chore) or PAID (bill), on [id].
+     * [stamp] (2.9) = the state the reminder is about (the bill's date / when the chore was last done): a button on an old
+     * notification does nothing once someone else has marked it.
      */
-    data class Item(val key: String, val slot: String, val text: String, val route: String, val focus: String = "", val action: String = "", val id: String = "")
+    data class Item(val key: String, val slot: String, val text: String, val route: String, val focus: String = "", val action: String = "", val id: String = "", val stamp: String = "")
 
     // ------------------------------------------------------------------ times
     /** From when until when a reminder of an event may be shown. An all-day event: 8:00 that day, or 20:00 the evening before. */
@@ -67,7 +69,7 @@ object Reminders {
 
         if (s.choreReminders) k.homeLife.choresDueBefore(now).forEach { ch ->
             if (ch.assignee.isNotEmpty() && ch.assignee != s.userId && !ch.assignee.startsWith("child-")) return@forEach
-            out += Item("chore:${ch.id}:${ch.nextDue}", "chore:${ch.id}", ch.title, "chores", "chore:${ch.id}", "DONE", ch.id)
+            out += Item("chore:${ch.id}:${ch.nextDue}", "chore:${ch.id}", ch.title, "chores", "chore:${ch.id}", "DONE", ch.id, "${ch.lastDoneAt ?: 0L}")
         }
 
         if (s.remindDates && hour >= 9) k.homeLife.allDatesForReminders().forEach { d ->
@@ -121,13 +123,14 @@ object Reminders {
 
         if (hour >= 9) runCatching {
             k.db.families().all().filter { it.deletedAt == null }.forEach { fam ->
+                val auto = k.db.mortgageTracks().observeForFamily(fam.id).first().isNotEmpty()   // 2.9: written by itself, no "Paid"
                 k.db.recurringPayments().observeForFamily(fam.id).first().filter { it.active }.forEach { p ->
                     var next = runCatching { LocalDate.parse(p.nextDate) }.getOrNull() ?: return@forEach
                     if (next.isBefore(today.minusDays(Bills.GRACE_DAYS))) {
                         while (next.isBefore(today)) next = Bills.step(next, p.period)
                         k.db.recurringPayments().upsert(p.copy(nextDate = next.toString(), updatedAt = now, dirty = true))
                     } else if (s.remindMoney && !next.isAfter(today.plusDays(1)))
-                        out += Item("bill:${p.id}:${p.nextDate}", "bill:${p.id}", c.getString(R.string.rem_bill, p.title, String.format("%.0f", p.amount)), "money/0", "bill:${p.id}", "PAID", p.id)
+                        out += Item("bill:${p.id}:${p.nextDate}", "bill:${p.id}", c.getString(R.string.rem_bill, p.title, String.format("%.0f", p.amount)), "money/0", "bill:${p.id}", if (Mortgage.isBill(p, c.getString(R.string.mg_bill_title)) && auto) "" else "PAID", p.id, p.nextDate)
                 }
                 if (s.remindHome) {
                     k.extras.expiring(30).filter { it.familyId == fam.id }.forEach { e ->
@@ -162,6 +165,7 @@ object Reminders {
 
     /** Shows what is due and not shown yet; returns the keys shown (for the tests). */
     suspend fun check(c: Context): List<String> = lock.withLock {
+        runCatching { Mortgage.record(c) }
         val fresh = if (holy(c)) emptyList() else {
             val now = System.currentTimeMillis()
             // before 2.8 a date's key held the time of the check ("date:id:1766390000000:7")
@@ -169,7 +173,7 @@ object Reminders {
                 val x = old.split(':')
                 if (x.size == 4 && x[0] == "date" && x[2].length > 10) "date:${x[1]}:${Instant.ofEpochMilli(x[2].toLongOrNull() ?: 0L).atZone(zone).toLocalDate()}:${x[3]}" else old
             }
-            val snoozed = takeSnoozed(c, now)
+            val snoozed = takeSnoozed(c, now).filter { stillOpen(c, it) }
             val list = (snoozed + collect(c, now)).distinctBy { it.key }.filter { it.key !in log }
             if (list.isNotEmpty()) show(c, list)
             list.forEach { log += it.key }
@@ -207,15 +211,27 @@ object Reminders {
         }
     }
 
+    /** Whether what a "Done" / "Paid" reminder asks for is still to be done. */
+    suspend fun stillOpen(c: Context, i: Item): Boolean {
+        val k = (c.applicationContext as SmartFamilyApp).container
+        return when {
+            i.id.isBlank() -> true
+            i.slot.startsWith("chore:") -> k.db.chores().get(i.id)?.let { ch -> ch.deletedAt == null && ch.active && (if (i.stamp.isBlank()) ch.nextDue <= System.currentTimeMillis() else "${ch.lastDoneAt ?: 0L}" == i.stamp) } == true
+            i.slot.startsWith("bill:") -> k.db.recurringPayments().get(i.id)?.let { p -> p.deletedAt == null && p.active &&
+                (if (i.stamp.isBlank()) runCatching { !LocalDate.parse(p.nextDate).isAfter(LocalDate.now(zone).plusDays(1)) }.getOrDefault(false) else p.nextDate == i.stamp) } == true
+            else -> true
+        }
+    }
+
     // ------------------------------------------------------------------ "tomorrow"
     private fun snoozed(c: Context): List<Pair<Long, Item>> = runCatching {
         val a = JSONArray(prefs(c).getString("snoozed", "[]"))
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
-            o.getLong("at") to Item(o.getString("key"), o.getString("slot"), o.getString("text"), o.getString("route"), o.optString("focus"), o.optString("action"), o.optString("id")) } }
+            o.getLong("at") to Item(o.getString("key"), o.getString("slot"), o.getString("text"), o.getString("route"), o.optString("focus"), o.optString("action"), o.optString("id"), o.optString("stamp")) } }
     }.getOrDefault(emptyList())
     private fun saveSnoozed(c: Context, l: List<Pair<Long, Item>>) {
         val a = JSONArray()
-        l.forEach { (at, i) -> a.put(JSONObject().put("at", at).put("key", i.key).put("slot", i.slot).put("text", i.text).put("route", i.route).put("focus", i.focus).put("action", i.action).put("id", i.id)) }
+        l.forEach { (at, i) -> a.put(JSONObject().put("at", at).put("key", i.key).put("slot", i.slot).put("text", i.text).put("route", i.route).put("focus", i.focus).put("action", i.action).put("id", i.id).put("stamp", i.stamp)) }
         prefs(c).edit().putString("snoozed", a.toString()).apply()
     }
     private fun takeSnoozed(c: Context, now: Long): List<Item> {
@@ -273,7 +289,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val PAID = "com.rimon.smartfamily.reminder.PAID"
         const val SNOOZE = "com.rimon.smartfamily.reminder.SNOOZE"
         fun intent(c: Context, action: String, i: Reminders.Item): Intent = Intent(c, ReminderReceiver::class.java).setAction(action)
-            .putExtra("key", i.key).putExtra("slot", i.slot).putExtra("text", i.text).putExtra("route", i.route).putExtra("focus", i.focus).putExtra("act", i.action).putExtra("id", i.id)
+            .putExtra("key", i.key).putExtra("slot", i.slot).putExtra("text", i.text).putExtra("route", i.route).putExtra("focus", i.focus).putExtra("act", i.action).putExtra("id", i.id).putExtra("stamp", i.stamp)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -287,14 +303,19 @@ class ReminderReceiver : BroadcastReceiver() {
         val k = (c as SmartFamilyApp).container
         val slot = x("slot"); val id = x("id")
         if (slot.isNotBlank()) Reminders.cancel(c, slot)
+        val item = Reminders.Item(x("key"), slot, x("text"), x("route"), x("focus"), x("act"), id, x("stamp"))
+        if ((intent.action == DONE || intent.action == PAID) && !Reminders.stillOpen(c, item)) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { android.widget.Toast.makeText(c, R.string.rem_already, android.widget.Toast.LENGTH_LONG).show() }
+            return
+        }
         when (intent.action) {
             ALARM -> Reminders.check(c)
-            SNOOZE -> Reminders.snooze(c, Reminders.Item(x("key"), slot, x("text"), x("route"), x("focus"), x("act"), id))
+            SNOOZE -> Reminders.snooze(c, item)
             DONE -> {
                 val s = k.settings.current()
                 val ch = k.db.chores().get(id) ?: return
                 val child = k.db.members().all().firstOrNull { it.familyId == ch.familyId && it.userId == s.userId }?.let { Role.parse(it.role) == Role.CHILD } == true
-                k.homeLife.complete(id, s.userId, child, Cities.byKey(s.zmanimCity))
+                k.homeLife.complete(id, s.userId, child, Cities.byKey(s.zmanimCity), seen = x("stamp").toLongOrNull())
             }
             PAID -> k.db.recurringPayments().get(id)?.let { p -> Bills.pay(c, p, p.amount, record = Bills.already(c, p, p.amount) == null) }
         }

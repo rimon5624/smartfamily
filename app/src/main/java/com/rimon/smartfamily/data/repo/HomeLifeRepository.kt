@@ -120,26 +120,32 @@ class HomeLifeRepository(
 
     /**
      * Marks a chore done (CHR-3, CHR-7). A child's points wait for a parent's approval; rotation
-     * passes the chore to the next person.
+     * passes the chore to the next person. [seen] (2.9) = when it was last done as the screen or the reminder knew it (0 = never):
+     * if someone has marked it since, nothing happens and the answer is false. The ids are the same on every phone, so the
+     * same round marked on two phones without a network still counts once.
      */
-    suspend fun complete(choreId: String, doneBy: String, needsApproval: Boolean, city: ZmanimCity) {
-        val c = db.chores().get(choreId) ?: return
-        db.withTransaction {
+    suspend fun complete(choreId: String, doneBy: String, needsApproval: Boolean, city: ZmanimCity, seen: Long? = null): Boolean {
+        val marked = db.withTransaction {
+            val c = db.chores().get(choreId) ?: return@withTransaction false
+            if (seen != null && seen != (c.lastDoneAt ?: 0L)) return@withTransaction false
+            val round = "done|${c.id}|${c.lastDoneAt ?: 0L}"
             val approved = !needsApproval || c.points == 0
             db.choreCompletions().upsert(
                 ChoreCompletionEntity(
-                    id = uuid(), familyId = c.familyId, choreId = c.id, title = c.title, doneBy = doneBy,
+                    id = round, familyId = c.familyId, choreId = c.id, title = c.title, doneBy = doneBy,
                     doneAt = now(), points = c.points, approved = approved, approvedBy = if (approved) doneBy else null,
                 )
             )
-            if (approved && c.points > 0) addPoints(c.familyId, doneBy, c.points, c.title)
+            if (approved && c.points > 0) addPoints(c.familyId, doneBy, c.points, c.title, "pts|$round")
             val rotation = c.rotation.split(',').map { it.trim() }.filter { it.isNotEmpty() }
             val nextAssignee = if (rotation.size > 1) rotation[(rotation.indexOf(c.assignee) + 1).mod(rotation.size)] else c.assignee
             val done = c.copy(lastDoneAt = now(), lastDoneBy = doneBy, assignee = nextAssignee)
             val due = nextDue(done, now(), city)
             db.chores().upsert(done.copy(nextDue = due, active = due != 0L || c.schedule != Schedule.ONCE.name, updatedAt = now(), dirty = true))
+            true
         }
-        onLocalChange()
+        if (marked) onLocalChange()
+        return marked
     }
 
     suspend fun snooze(choreId: String, hours: Int) {
@@ -164,10 +170,11 @@ class HomeLifeRepository(
     }
 
     suspend fun approveCompletion(id: String, parentId: String) {
-        val comp = db.choreCompletions().get(id) ?: return
         db.withTransaction {
+            val comp = db.choreCompletions().get(id) ?: return@withTransaction
+            if (comp.approved && comp.deletedAt == null) return@withTransaction   // 2.9: the other parent was first
             db.choreCompletions().upsert(comp.copy(approved = true, approvedBy = parentId, deletedAt = null, updatedAt = now(), dirty = true))
-            if (comp.points > 0) addPoints(comp.familyId, comp.doneBy, comp.points, comp.title)
+            if (comp.points > 0) addPoints(comp.familyId, comp.doneBy, comp.points, comp.title, "pts|${comp.id}")
         }
         onLocalChange()
     }
@@ -178,8 +185,8 @@ class HomeLifeRepository(
         onLocalChange()
     }
 
-    private suspend fun addPoints(familyId: String, userId: String, delta: Int, reason: String) {
-        db.pointsEntrys().upsert(PointsEntryEntity(id = uuid(), familyId = familyId, userId = userId, delta = delta, reason = reason, createdAt = now()))
+    private suspend fun addPoints(familyId: String, userId: String, delta: Int, reason: String, id: String = uuid()) {
+        db.pointsEntrys().upsert(PointsEntryEntity(id = id, familyId = familyId, userId = userId, delta = delta, reason = reason, createdAt = now()))
     }
 
     suspend fun saveReward(r: RewardEntity) {

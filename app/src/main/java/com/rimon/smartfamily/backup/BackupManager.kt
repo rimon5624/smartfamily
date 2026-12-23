@@ -50,7 +50,43 @@ data class BackupPayload(
     // 0.6.0: this phone's private chat key and device id, so encrypted chats can be read after restore.
     val chatKeyset: String = "",
     val chatDeviceId: String = "",
+    // 2.9: what is kept only on this phone — cards, rules, fixed names … and the settings of those screens (see LocalStore)
+    val local: Map<String, String> = emptyMap(),
+    val localPrefs: Map<String, Map<String, String>> = emptyMap(),
 )
+
+/** 2.9: the phone's own data that never reaches the server, so only a backup can bring it to a new phone. */
+internal object LocalStore {
+    /** Settings files, and the keys in them that belong to this phone only (permissions, what was already shown). */
+    private val FILES = mapOf(
+        "sf_finance" to setOf("rates_at", "rates_err"), "sf_aisles" to emptySet(), "sf_dates" to emptySet(), "sf_starred" to emptySet(), "sf_transcripts" to emptySet(),
+        "sf_parcels" to setOf("sms", "nearby", "seen", "seen_at", "parsed_v"), "sf_parcel_rem" to setOf("sent"),
+    )
+    private fun skip(file: String, key: String) = FILES[file]!!.let { s -> key in s || s.any { key.startsWith(it + "_") } }
+
+    fun exportPrefs(c: Context): Map<String, Map<String, String>> = FILES.keys.associateWith { f ->
+        c.getSharedPreferences(f, Context.MODE_PRIVATE).all.filterKeys { !skip(f, it) }.mapNotNull { (k, v) ->
+            when (v) {
+                is Boolean -> "b:$v"; is Int -> "i:$v"; is Long -> "l:$v"; is Float -> "f:$v"; is String -> "s:$v"
+                is Set<*> -> "S:" + org.json.JSONArray(v.map { it.toString() }).toString()
+                else -> null
+            }?.let { k to it }
+        }.toMap()
+    }.filterValues { it.isNotEmpty() }
+
+    fun restorePrefs(c: Context, m: Map<String, Map<String, String>>) = m.filterKeys { it in FILES }.forEach { (f, values) ->
+        val e = c.getSharedPreferences(f, Context.MODE_PRIVATE).edit()
+        values.filterKeys { !skip(f, it) }.forEach { (k, t) ->
+            val v = t.drop(2)
+            when (t.take(2)) {
+                "b:" -> e.putBoolean(k, v.toBoolean()); "i:" -> v.toIntOrNull()?.let { e.putInt(k, it) }; "l:" -> v.toLongOrNull()?.let { e.putLong(k, it) }
+                "f:" -> v.toFloatOrNull()?.let { e.putFloat(k, it) }; "s:" -> e.putString(k, v)
+                "S:" -> org.json.JSONArray(v).let { a -> e.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+            }
+        }
+        e.commit()
+    }
+}
 
 /** Unencrypted header: everything needed to derive the key, nothing about the content. */
 @Serializable
@@ -78,6 +114,7 @@ class UnsupportedBackupException(msg: String) : Exception(msg)
 class BackupManager(
     private val context: Context,
     private val db: AppDatabase,
+    private val crypto: com.rimon.smartfamily.security.KeystoreCrypto,
     private val chatCrypto: () -> com.rimon.smartfamily.security.ChatCrypto,
 ) {
 
@@ -100,6 +137,8 @@ class BackupManager(
             generated = exportGenerated(db),
             chatKeyset = chatCrypto().exportPrivate().orEmpty(),
             chatDeviceId = chatCrypto().deviceId,
+            local = com.rimon.smartfamily.smart.CardSpend.BACKUP_KEYS.mapNotNull { k -> crypto.get(k)?.let { k to it } }.toMap(),
+            localPrefs = LocalStore.exportPrefs(context),
         )
         val plain = json.encodeToString(BackupPayload.serializer(), payload).toByteArray(Charsets.UTF_8)
         val rnd = SecureRandom()
@@ -137,6 +176,7 @@ class BackupManager(
                 val g = kotlinx.serialization.json.Json.encodeToJsonElement(com.rimon.smartfamily.sync.GeneratedBackup.serializer(), payload.generated)
                 (g as kotlinx.serialization.json.JsonObject).forEach { (k, v) -> m[k] = (v as? kotlinx.serialization.json.JsonArray)?.size ?: 0 }
             }
+            m["cards"] = payload.local["card_cards"]?.let { runCatching { (kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonArray).size }.getOrNull() } ?: 0
             return m.filterValues { it > 0 }
         }
         val total get() = counts.values.sum()
@@ -181,6 +221,10 @@ class BackupManager(
         if (payload.chatKeyset.isNotBlank() && payload.chatDeviceId.isNotBlank()) {
             runCatching { chatCrypto().importPrivate(payload.chatKeyset, payload.chatDeviceId) }
         }
+        // 2.9 (an older backup simply has none: what is on the phone stays)
+        payload.local.filterKeys { it in com.rimon.smartfamily.smart.CardSpend.BACKUP_KEYS }.forEach { (k, v) -> crypto.put(k, v) }
+        LocalStore.restorePrefs(context, payload.localPrefs)
+        com.rimon.smartfamily.smart.CardSpend.load(context)
     }
 
     private fun deriveKey(password: String, salt: ByteArray, memoryKb: Int, iterations: Int, parallelism: Int): ByteArray {

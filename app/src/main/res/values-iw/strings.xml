@@ -174,7 +174,7 @@
 
     <!-- Backup -->
     <string name="backup_title">גיבוי ושחזור</string>
-    <string name="backup_intro">קובץ הגיבוי מכיל את כל המשפחות וההגדרות, מוצפן בסיסמה שתבחרו (Argon2id + AES-256).</string>
+    <string name="backup_intro">קובץ הגיבוי מכיל את כל המשפחות, הכרטיסים, החוקים והשמות הקבועים, מוצפן בסיסמה שתבחרו (Argon2id + AES-256).</string>
     <string name="backup_warning">שמרו את הסיסמה: בלעדיה אף אחד לא יכול לפתוח את הקובץ.</string>
     <string name="backup_password">סיסמת גיבוי</string>
     <string name="backup_password_confirm">אימות סיסמה</string>
@@ -2229,4 +2229,15 @@
     <string name="rt_raw">כמו בהודעה</string>
     <string name="rt_statement">סך חודשי של הכרטיס</string>
     <string name="rt_title">בדיקת זיהוי</string>
+    <string name="tc_title">עוד צפוי לרדת החודש</string>
+    <string name="tc_left">יישאר אחרי כל אלה</string>
+    <string name="tc_more">עוד %1$d — לחיצה להצגה</string>
+    <string name="tc_prime_missing">חסר הפריים — לחיצה כדי להקליד</string>
+    <string name="mg_auto">נרשם לבד בתקציב ב-%1$d לכל חודש (דיור · משכנתא)</string>
+    <string name="rem_already">זה כבר סומן, לא נרשם שוב</string>
+    <string name="cs_receipt_there">כבר בתקציב מהקבלה שצולמה, לא נוסף שוב</string>
+    <string name="receipt_there">הקנייה כבר בתקציב, לא נוספה שוב</string>
+    <string name="receipt_add_anyway">להוסיף בכל זאת</string>
+    <string name="pocket_all">הצגת כל %1$d הרשומות</string>
+    <string name="pocket_less">הצגת האחרונות</string>
 </resources>

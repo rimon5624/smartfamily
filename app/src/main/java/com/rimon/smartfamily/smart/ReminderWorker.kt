@@ -21,6 +21,9 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         runCatching { com.rimon.smartfamily.widget.Widgets.refresh(applicationContext) }
         runCatching { IcsSubscriptions.refreshDue(c) } // 2.2 subscribed calendars
         runCatching { com.rimon.smartfamily.parcels.ParcelReminders.check(applicationContext) } // 2.4 parcel reminders (own settings)
+        // 2.9: a mortgage that depends on prime or the CPI keeps them up to date
+        runCatching { if (c.db.mortgageTracks().all().any { it.deletedAt == null && (it.kind == "PRIME" || it.kind.endsWith("_CPI")) }) Rates.refresh(applicationContext) }
+        runCatching { Mortgage.record(applicationContext) }
         // 2.6 money reminders: card billing days, category limits, salaries — not during Shabbat / holidays
         if (!runCatching { Zmanim.isHolyTime(Cities.byKey(s.zmanimCity)) }.getOrDefault(false)) {
             runCatching { CardSpend.check(applicationContext) }

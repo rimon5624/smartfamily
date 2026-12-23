@@ -33,7 +33,7 @@ class AppContainer(context: Context) {
     val api = SupabaseApi(crypto) { settings.current().let { it.supabaseUrl to it.supabaseAnonKey } }
     val sync = SyncEngine(db, api, settings)
     val families = FamilyRepository(db, settings) { SyncScheduler.requestSoon(appContext) }
-    val backup = BackupManager(appContext, db) { chatCrypto }
+    val backup = BackupManager(appContext, db, crypto) { chatCrypto }
     val shopping = ShoppingRepository(db) { SyncScheduler.requestSoon(appContext) }
     val homeLife = HomeLifeRepository(db) { SyncScheduler.requestSoon(appContext) }
     val kitchen = KitchenRepository(db, shopping) { SyncScheduler.requestSoon(appContext) }

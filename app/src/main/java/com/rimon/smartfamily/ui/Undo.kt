@@ -8,8 +8,9 @@ import kotlinx.coroutines.flow.SharedFlow
  * short message with an Undo button and runs it when tapped (then syncs).
  */
 object Undo {
-    data class Offer(val message: Int, val undo: suspend () -> Unit)
+    data class Offer(val message: Int, val action: Int, val undo: suspend () -> Unit)
     private val _offers = MutableSharedFlow<Offer>(extraBufferCapacity = 4)
     val offers: SharedFlow<Offer> = _offers
-    fun offer(message: Int, undo: suspend () -> Unit) { _offers.tryEmit(Offer(message, undo)) }
+    /** [action] = the text of the button ("Undo" unless said otherwise). */
+    fun offer(message: Int, action: Int = com.rimon.smartfamily.R.string.undo, undo: suspend () -> Unit) { _offers.tryEmit(Offer(message, action, undo)) }
 }

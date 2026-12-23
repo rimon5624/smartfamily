@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.room.withTransaction
 import com.rimon.smartfamily.SmartFamilyApp
 import com.rimon.smartfamily.data.db.AppDatabase
 import com.rimon.smartfamily.data.db.FamilyEntity
@@ -42,6 +43,19 @@ internal class TableSync<T>(
     val serverUpdatedAt: (T) -> Long,
 ) {
     private val listSer = ListSerializer(serializer)
+    /** Runs a check-and-write as one step in the database (set by the engine). */
+    var atomic: suspend (suspend () -> Unit) -> Unit = { it() }
+
+    /** 2.9: only rows that are still exactly as they were sent are "clean"; one that was changed meanwhile is sent again next time. */
+    private suspend fun sent(rows: List<T>) = atomic {
+        val now = dirty().toHashSet()
+        markClean(rows.filter { it in now }.map(keyOf))
+    }
+    /** 2.9: a row with a change that was not sent yet is not overwritten by the server's older copy. */
+    private suspend fun received(rows: List<T>) = atomic {
+        val waiting = dirty().map(keyOf).toHashSet()
+        applyServer(rows.filterNot { keyOf(it) in waiting })
+    }
 
     suspend fun push(api: SupabaseApi) {
         val rows = dirty()
@@ -49,7 +63,7 @@ internal class TableSync<T>(
         try {
             rows.chunked(200).forEach { chunk ->
                 api.upsert(table, api.json.encodeToString(listSer, chunk), onConflict)
-                markClean(chunk.map(keyOf))
+                sent(chunk)
             }
         } catch (e: SupabaseException) {
             if (!e.isRejection) throw e
@@ -61,7 +75,7 @@ internal class TableSync<T>(
                 } catch (single: SupabaseException) {
                     if (!single.isRejection) throw single
                 }
-                markClean(listOf(keyOf(row)))
+                sent(listOf(row))
             }
         }
     }
@@ -73,9 +87,11 @@ internal class TableSync<T>(
         while (true) {
             val rows = api.json.decodeFromString(listSer, api.changedSince(table, since))
             if (rows.isEmpty()) break
-            applyServer(rows)
+            received(rows)
             all.addAll(rows)
-            since = rows.maxOf { serverUpdatedAt(it) }
+            // a full page may end in the middle of rows with the same time: read that time again, so none is skipped
+            val last = rows.maxOf { serverUpdatedAt(it) }
+            since = if (rows.size >= 500 && last - 1 > since) last - 1 else last
             settings.setLastPull(table, since)
             if (rows.size < 500) break
         }
@@ -147,6 +163,8 @@ class SyncEngine(
             { rows -> db.inventory().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
         ),
     )
+
+    init { tables.forEach { it.atomic = { block -> db.withTransaction { block() } } } }
 
     val tableNames: List<String> get() = tables.map { it.table }
 

@@ -156,7 +156,7 @@ class MainActivity : AppCompatActivity() {
                     var crash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(CrashLog.take(this@MainActivity)) }
                     crash?.let { report ->
                         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                        androidx.compose.material3.AlertDialog(
+                        com.rimon.smartfamily.ui.components.AlertDialog(
                             onDismissRequest = { crash = null },
                             title = { Text(androidx.compose.ui.res.stringResource(R.string.crash_title)) },
                             text = {
@@ -308,7 +308,8 @@ private fun MainNav(vm: AppViewModel) {
         com.rimon.smartfamily.ui.Undo.offers.collect { o ->
             snackbar.currentSnackbarData?.dismiss()
             undoScope.launch {
-                val r = snackbar.showSnackbar(context.getString(o.message), actionLabel = context.getString(R.string.undo), duration = androidx.compose.material3.SnackbarDuration.Short)
+                val r = snackbar.showSnackbar(context.getString(o.message), actionLabel = context.getString(o.action),
+                    duration = if (o.action == R.string.undo) androidx.compose.material3.SnackbarDuration.Short else androidx.compose.material3.SnackbarDuration.Long)
                 if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) {
                     runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { o.undo() } }
                     com.rimon.smartfamily.sync.SyncScheduler.requestSoon(context)

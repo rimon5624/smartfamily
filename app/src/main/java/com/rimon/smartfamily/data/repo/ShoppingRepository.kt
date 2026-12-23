@@ -69,7 +69,7 @@ class ShoppingRepository(
         db.withTransaction {
             val existing = db.listItems().forList(listId).filter { !it.checked }.toMutableList()
             drafts.filter { it.name.isNotBlank() }.forEach { d ->
-                val same = existing.firstOrNull { it.name.equals(d.name.trim(), ignoreCase = true) && it.unit == d.unit }
+                val same = existing.firstOrNull { it.name.equals(d.name.trim(), ignoreCase = true) && it.unit == d.unit && it.status == "ACTIVE" }   // 2.9: never into a child's request that still waits
                 if (same != null && !asRequest) {
                     val merged = same.copy(quantity = same.quantity + d.quantity, updatedAt = now(), dirty = true)
                     db.listItems().upsert(merged)
@@ -137,7 +137,7 @@ class ShoppingRepository(
     suspend fun copyToFamily(listId: String, targetFamilyId: String, userId: String): Int {
         val src = db.lists().get(listId) ?: return 0
         val t = createList(targetFamilyId, src.name, userId)
-        val drafts = db.listItems().forList(listId).filter { it.deletedAt == null && !it.checked }.map {
+        val drafts = db.listItems().forList(listId).filter { it.deletedAt == null && !it.checked && it.status == "ACTIVE" }.map {
             ItemDraft(it.name, it.quantity, it.unit, it.brand, it.category, it.barcode)
         }
         return addItems(t.id, drafts, userId)
@@ -182,7 +182,10 @@ class ShoppingRepository(
     private suspend fun addToInventory(familyId: String, item: ListItemEntity, userId: String) {
         val existing = db.inventory().findByName(familyId, item.name)
         if (existing != null && existing.unit == item.unit) {
-            db.inventory().upsert(existing.copy(quantity = existing.quantity + item.quantity, updatedAt = now(), dirty = true))
+            // 2.9: when the old pack is finished or past its date, its date does not belong to the new one
+            val fresh = existing.quantity <= 0 || (existing.expiresAt ?: Long.MAX_VALUE) < now()
+            db.inventory().upsert(existing.copy(quantity = existing.quantity + item.quantity, expiresAt = if (fresh) null else existing.expiresAt,
+                openedAt = if (fresh) null else existing.openedAt, updatedAt = now(), dirty = true))
         } else {
             db.inventory().upsert(
                 InventoryItemEntity(

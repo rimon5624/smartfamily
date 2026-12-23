@@ -24,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
@@ -160,7 +160,7 @@ fun InventoryScreen(vm: ShoppingViewModel, viewer: Viewer, onBack: () -> Unit) {
             val hit = ing.count { match(it, have) }; val exp = ing.count { match(it, expiring) }
             Triple(r, if (ing.isEmpty()) 0f else hit / ing.size.toFloat(), exp)
         }.filter { it.second > 0f }.sortedWith(compareByDescending<Triple<com.rimon.smartfamily.data.db.RecipeEntity, Float, Int>> { it.third }.thenByDescending { it.second }).take(12)
-        androidx.compose.material3.AlertDialog(onDismissRequest = { cookIdeas = false }, title = { Text(stringResource(R.string.inv_what_cook)) },
+        com.rimon.smartfamily.ui.components.AlertDialog(onDismissRequest = { cookIdeas = false }, title = { Text(stringResource(R.string.inv_what_cook)) },
             text = {
                 LazyColumn {
                     if (ranked.isEmpty()) item { Text(stringResource(R.string.inv_no_match)) }

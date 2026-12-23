@@ -11,6 +11,8 @@ import com.rimon.smartfamily.data.db.MortgageTrackEntity
 import com.rimon.smartfamily.data.db.PlannedExpenseEntity
 import com.rimon.smartfamily.data.db.RecurringPaymentEntity
 import com.rimon.smartfamily.smart.Finance
+import com.rimon.smartfamily.smart.Mortgage
+import com.rimon.smartfamily.smart.Rates
 import com.rimon.smartfamily.sync.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,8 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -76,21 +76,17 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
         balanceDate = LocalDate.now(zone).toString(), createdBy = userId)
     fun saveTrack(t: MortgageTrackEntity) = launchSafe {
         val withCpi = if (t.kind.endsWith("_CPI") && t.cpiBase <= 0 && cpi.value != null) t.copy(cpiBase = cpi.value!!) else t
-        c.db.mortgageTracks().upsert(withCpi.copy(updatedAt = now(), dirty = true)); changed()
+        c.db.mortgageTracks().upsert(withCpi.copy(updatedAt = now(), dirty = true)); changed(); recordMortgage()
     }
     fun deleteTrack(t: MortgageTrackEntity) = launchSafe {
-        c.db.mortgageTracks().upsert(t.copy(deletedAt = now(), updatedAt = now(), dirty = true)); changed()
+        c.db.mortgageTracks().upsert(t.copy(deletedAt = now(), updatedAt = now(), dirty = true)); changed(); recordMortgage()
         Undo.offer(R.string.undo_deleted) { c.db.mortgageTracks().upsert(t.copy(deletedAt = null, updatedAt = now(), dirty = true)) }
     }
 
     /** The track as of today: prime added, CPI applied, payments since the balance date rolled forward. */
-    fun current(t: MortgageTrackEntity): Finance.Track {
-        val rate = if (t.kind == "PRIME") (prime.value ?: 0.0) + t.rate else t.rate
-        val bal = if (t.kind.endsWith("_CPI")) Finance.cpiAdjusted(t.balance, t.cpiBase, cpi.value ?: t.cpiBase) else t.balance
-        val base = Finance.Track(t.name, bal, rate, t.monthsLeft, t.method == "EQUAL_PRINCIPAL")
-        val from = runCatching { LocalDate.parse(t.balanceDate) }.getOrNull() ?: return base
-        return Finance.rollForward(base, Finance.monthsSince(from, LocalDate.now(zone)))
-    }
+    fun current(t: MortgageTrackEntity): Finance.Track = Mortgage.track(t, LocalDate.now(zone), prime.value, cpi.value)
+    /** The entry of this month and the bill follow a change made by hand. */
+    private suspend fun recordMortgage() = withContext(Dispatchers.IO) { Mortgage.record(ctx, update = true) }
 
     /** The mortgage payment as a monthly bill (once). */
     fun addMortgageBill(familyId: String, userId: String, amount: Double, day: Int) = launchSafe {
@@ -133,44 +129,15 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------------------------------------------------------- rates (free public sources)
-    val prime = MutableStateFlow<Double?>(prefs.getFloat("prime", -1f).takeIf { it >= 0 }?.toDouble())
-    val cpi = MutableStateFlow<Double?>(prefs.getFloat("cpi", -1f).takeIf { it > 0 }?.toDouble())
-    val ratesAt = MutableStateFlow(prefs.getLong("rates_at", 0L))
-    val ratesError = MutableStateFlow("")
+    val prime = MutableStateFlow(Rates.prime(ctx))
+    val cpi = MutableStateFlow(Rates.cpi(ctx))
+    val ratesError = MutableStateFlow(Rates.error(ctx))
 
-    /** Bank of Israel rate (+1.5 = prime) and the CPI (Central Bureau of Statistics). Kept for a day; can be typed by hand. */
     fun refreshRates(force: Boolean = false) = viewModelScope.launch {
-        val wait = if (prefs.getString("rates_err", "").isNullOrBlank()) 12 * 3_600_000L else 30 * 60_000L
-        if (!force && now() - ratesAt.value < wait) { ratesError.value = prefs.getString("rates_err", "").orEmpty(); return@launch }
-        var err = ""
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val csv = get("https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/BOI.STATISTICS/BR/1.0/MNT_RIB_BOI_D?format=csv&lastNObservations=1")
-                val lines = csv.lines().filter { it.isNotBlank() }
-                val head = lines.first().split(',').map { it.trim('"', ' ') }
-                val row = lines.last().split(',').map { it.trim('"', ' ') }
-                val v = row[head.indexOf("OBS_VALUE")].toDouble()
-                prime.value = v + 1.5
-            }.onFailure { err += "BOI " }
-            runCatching {
-                val js = get("https://api.cbs.gov.il/index/data/price?id=120010&format=json&download=false&last=1")
-                val v = Regex("\"currBase\"\\s*:\\s*\\{[^}]*\"value\"\\s*:\\s*([0-9.]+)").find(js)?.groupValues?.get(1)?.toDouble()
-                    ?: Regex("\"value\"\\s*:\\s*([0-9.]+)").find(js)!!.groupValues[1].toDouble()
-                cpi.value = v
-            }.onFailure { err += "CBS" }
-        }
-        ratesError.value = err.trim()
-        ratesAt.value = now()
-        prefs.edit().putFloat("prime", (prime.value ?: -1.0).toFloat()).putFloat("cpi", (cpi.value ?: -1.0).toFloat()).putLong("rates_at", ratesAt.value).putString("rates_err", ratesError.value).apply()
+        Rates.refresh(ctx, force)
+        prime.value = Rates.prime(ctx); cpi.value = Rates.cpi(ctx); ratesError.value = Rates.error(ctx)
+        withContext(Dispatchers.IO) { Mortgage.record(ctx) }
     }
-    fun setPrime(v: Double) { prime.value = v; ratesError.value = ""; prefs.edit().putFloat("prime", v.toFloat()).putString("rates_err", "").apply() }
-    fun setCpi(v: Double) { cpi.value = v; prefs.edit().putFloat("cpi", v.toFloat()).apply() }
-
-    private fun get(url: String): String {
-        val con = URL(url).openConnection() as HttpURLConnection
-        con.connectTimeout = 10_000; con.readTimeout = 15_000
-        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) SmartFamily")
-        con.setRequestProperty("Accept", "text/csv, application/json, */*")
-        return con.inputStream.bufferedReader().use { it.readText() }.also { con.disconnect() }
-    }
+    fun setPrime(v: Double) { Rates.setPrime(ctx, v); prime.value = v; ratesError.value = ""; launchSafe { recordMortgage() } }
+    fun setCpi(v: Double) { Rates.setCpi(ctx, v); cpi.value = v; launchSafe { recordMortgage() } }
 }

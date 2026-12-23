@@ -43,7 +43,7 @@ import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
@@ -973,7 +973,7 @@ private fun IcsImportWizard(vm: com.rimon.smartfamily.ui.HomeLifeViewModel, view
     var source by remember { mutableStateOf("google") }
     val test by vm.icsTest.collectAsState()
     var subs by remember { mutableStateOf(vm.icsSubscriptions()) }
-    androidx.compose.material3.AlertDialog(
+    com.rimon.smartfamily.ui.components.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ics_import)) },
         text = {

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -134,13 +135,16 @@ fun MoneyScreen(vm: RecordsViewModel, viewer: Viewer, startTab: Int, onBack: () 
                                 FilledTonalButton(onClick = { editPocket = PocketEntryEntity(id = vm.id(), familyId = viewer.familyId, userId = k.userId, amount = 0.0, date = System.currentTimeMillis(), kind = "ALLOWANCE") }) { Text(stringResource(R.string.money_deposit)) }
                                 OutlinedButton(onClick = { editPocket = PocketEntryEntity(id = vm.id(), familyId = viewer.familyId, userId = k.userId, amount = -0.0, date = System.currentTimeMillis()) }) { Text(stringResource(R.string.money_spend)) }
                             }
-                            mine.take(6).forEach { e ->
-                                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                            // 2.9: all of them, and a tap to correct or delete one
+                            var all by remember { mutableStateOf(false) }
+                            (if (all) mine else mine.take(6)).forEach { e ->
+                                Row(Modifier.fillMaxWidth().clickable(enabled = canEdit) { editPocket = e }.padding(vertical = 6.dp).testTag("pocket_row")) {
                                     Text(e.note.ifBlank { stringResource(if (e.amount >= 0) R.string.money_deposit else R.string.money_spend) } + " · " +
                                         java.text.SimpleDateFormat("dd/MM", java.util.Locale.getDefault()).format(java.util.Date(e.date)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                     Text((if (e.amount >= 0) "+" else "") + shekels(e.amount), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
+                            if (mine.size > 6) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.pocket_less) else stringResource(R.string.pocket_all, mine.size)) }
                         }
                     }
                 }
@@ -211,26 +215,32 @@ fun MoneyScreen(vm: RecordsViewModel, viewer: Viewer, startTab: Int, onBack: () 
     editPay?.let { p ->
         var kind by remember { mutableStateOf(p.kind) }; var title by remember { mutableStateOf(p.title) }
         var amount by remember { mutableStateOf(if (p.amount == 0.0) "" else p.amount.toString()) }; var period by remember { mutableStateOf(p.period) }
-        var next by remember { mutableStateOf(p.nextDate) }; var note by remember { mutableStateOf(p.note) }; var active by remember { mutableStateOf(p.active) }
+        var next by remember { mutableStateOf(p.nextDate) }; var cat by remember { mutableStateOf(com.rimon.smartfamily.smart.Bills.category(p)) }; var picked by remember { mutableStateOf(p.title.isNotBlank()) }
+        var note by remember { mutableStateOf(p.note) }; var active by remember { mutableStateOf(p.active) }
         EditDialog(stringResource(R.string.money_bills), title.isNotBlank(), { editPay = null }, {
-            vm.save(p.copy(kind = kind, title = title.trim(), amount = amount.toDoubleOrNull() ?: 0.0, period = period, nextDate = next, note = note.trim(), active = active)); editPay = null
+            vm.save(p.copy(kind = kind, title = title.trim(), amount = amount.toDoubleOrNull() ?: 0.0, period = period, nextDate = next, note = note.trim(), active = active, category = cat)); editPay = null
         }, if (p.title.isNotBlank()) ({ vm.delete(p); editPay = null }) else null) {
-            ChoiceIn(null, listOf("BILL" to stringResource(R.string.money_kind_bill), "SUBSCRIPTION" to stringResource(R.string.money_kind_sub)), kind) { kind = it }
-            TextIn(stringResource(R.string.money_what), title) { title = it }
+            ChoiceIn(null, listOf("BILL" to stringResource(R.string.money_kind_bill), "SUBSCRIPTION" to stringResource(R.string.money_kind_sub)), kind) { kind = it; if (!picked) cat = if (it == "SUBSCRIPTION") "subscriptions" else "bills" }
+            // 2.9: the category in the budget — guessed from the name until one is chosen
+            TextIn(stringResource(R.string.money_what), title) { v -> title = v
+                if (!picked) cat = com.rimon.smartfamily.smart.CardSmsParser.categoryOf(v).takeIf { it != "other" } ?: if (kind == "SUBSCRIPTION") "subscriptions" else "bills" }
             NumIn("₪", amount) { amount = it }
             ChoiceIn(stringResource(R.string.money_period), listOf("MONTH" to stringResource(R.string.money_p_month), "BIMONTH" to stringResource(R.string.money_p_bimonth), "YEAR" to stringResource(R.string.money_p_year)), period) { period = it }
             DateIn(stringResource(R.string.money_next_date), next) { next = it }
+            var choose by remember { mutableStateOf(false) }
+            androidx.compose.material3.OutlinedButton(onClick = { choose = !choose }, modifier = Modifier.testTag("bill_category")) { Text(stringResource(R.string.cs_category) + ": " + catLabel(cat)) }
+            if (choose) CategoryPicker(cat) { cat = it; picked = true }
             TextIn(stringResource(R.string.budget_note), note) { note = it }
             SwitchLine(stringResource(R.string.money_active), active) { active = it }
         }
     }
     editPocket?.let { e ->
         val spend = e.amount < 0 || (1.0 / e.amount) < 0
-        var amount by remember { mutableStateOf("") }; var note by remember { mutableStateOf(e.note) }
+        var amount by remember(e.id) { mutableStateOf(if (e.amount == 0.0) "" else kotlin.math.abs(e.amount).toString().removeSuffix(".0")) }; var note by remember(e.id) { mutableStateOf(e.note) }
         EditDialog(stringResource(if (spend) R.string.money_spend else R.string.money_deposit) + " · " + (names[e.userId] ?: ""), (amount.toDoubleOrNull() ?: 0.0) > 0, { editPocket = null }, {
             val a = amount.toDoubleOrNull() ?: 0.0
             vm.save(e.copy(amount = if (spend) -a else a, note = note.trim())); editPocket = null
-        }) {
+        }, if (e.amount != 0.0) ({ vm.delete(e); editPocket = null }) else null) {
             NumIn("₪", amount) { amount = it }
             TextIn(stringResource(R.string.budget_note), note) { note = it }
         }

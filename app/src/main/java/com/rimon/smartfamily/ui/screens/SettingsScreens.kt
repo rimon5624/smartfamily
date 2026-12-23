@@ -44,7 +44,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -321,7 +321,7 @@ fun CityPickerDialog(he: Boolean, current: String, favs: List<String>, onFav: (S
         }
     }
     val perm = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) locate() }
-    androidx.compose.material3.AlertDialog(
+    com.rimon.smartfamily.ui.components.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.shabbat_city)) },
         text = {

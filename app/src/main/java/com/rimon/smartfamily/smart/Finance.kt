@@ -69,6 +69,16 @@ object Finance {
     fun monthsSince(from: LocalDate, today: LocalDate): Int =
         ((today.year - from.year) * 12 + (today.monthValue - from.monthValue)).coerceAtLeast(0)
 
+    /**
+     * 2.9: payments made from the balance date up to and including [on], by the pay day — the same count [firstPayment] and
+     * [lastPayment] use (counting calendar months alone was a payment ahead until the pay day came).
+     */
+    fun paymentsMade(balanceDate: LocalDate, payDay: Int, on: LocalDate): Int {
+        val f = firstPayment(balanceDate, payDay)
+        val paidThisMonth = on.dayOfMonth >= payDay.coerceIn(1, YearMonth.from(on).lengthOfMonth())
+        return ((on.year - f.year) * 12 + (on.monthValue - f.monthValue) + if (paidThisMonth) 1 else 0).coerceAtLeast(0)
+    }
+
     /** The month of the first payment after the balance date (this month if the pay day is still ahead). */
     private fun firstPayment(balanceDate: LocalDate, payDay: Int): YearMonth =
         YearMonth.from(balanceDate).let { if (payDay > balanceDate.dayOfMonth) it else it.plusMonths(1) }
@@ -169,15 +179,23 @@ object Finance {
     /** End-of-month expense forecast: variable spending at today's pace + fixed items still to come + planned one-offs. */
     fun forecast(entries: List<Entry>, today: LocalDate, fixedStillToCome: Double, plannedThisMonth: Double): Double {
         val ym = YearMonth.from(today)
-        val sofar = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) == ym }.sumOf { it.amount }
+        val once = entries.filter { !it.income && !it.monthly }
+        // 2.9: a mortgage or an electricity bill comes once a month — it must not be multiplied by the days that are left
+        val (lump, daily) = once.partition { mainCat(it.category) in ONCE_A_MONTH }
+        val sofar = daily.filter { YearMonth.from(it.date) == ym }.sumOf { it.amount }
         val fixed = entries.filter { !it.income && it.monthly && inMonth(it, ym) }.sumOf { it.amount }
         val pace = sofar / today.dayOfMonth.coerceAtLeast(1) * ym.lengthOfMonth()
         // blend today's pace with the 3-month habit: early in the month the habit weighs more (lumpy spending)
-        val habit = entries.filter { !it.income && !it.monthly && YearMonth.from(it.date) in (1..3).map { ym.minusMonths(it.toLong()) } }.sumOf { it.amount } / 3
+        val before = (1..3).map { ym.minusMonths(it.toLong()) }
+        val habit = daily.filter { YearMonth.from(it.date) in before }.sumOf { it.amount } / 3
+        val lumpHabit = lump.filter { YearMonth.from(it.date) in before }.sumOf { it.amount } / 3
+        val lumpNow = lump.filter { YearMonth.from(it.date) == ym }.sumOf { it.amount }
         val w = today.dayOfMonth.toDouble() / ym.lengthOfMonth()
         val variable = if (habit <= 0) pace else maxOf(sofar, w * pace + (1 - w) * habit)
-        return variable + fixed + fixedStillToCome + plannedThisMonth
+        return variable + fixed + maxOf(lumpNow + fixedStillToCome, lumpHabit) + plannedThisMonth
     }
+    /** Expenses that come in one or two payments a month, not day by day. */
+    private val ONCE_A_MONTH = setOf("housing", "bills", "insurance", "phone", "subscriptions")
 
     data class TopMerchant(val name: String, val total: Double, val count: Int)
     fun topMerchants(entries: List<Entry>, ym: YearMonth, n: Int = 5): List<TopMerchant> =

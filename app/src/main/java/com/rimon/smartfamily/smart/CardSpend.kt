@@ -154,6 +154,9 @@ object CardSpend {
     private fun saveStatements(c: Context, l: List<CardStatement>) { val k = l.sortedByDescending { it.at }.take(40); write(c, "card_statements", ListSerializer(CardStatement.serializer()), k); _statements.value = k }
     private fun saveAdded(c: Context, l: List<CardAdded>) { val k = l.sortedByDescending { it.at }.take(1500); write(c, "card_added", ListSerializer(CardAdded.serializer()), k); _added.value = k }
 
+    /** 2.9: what a backup keeps from this phone's own (encrypted) store — cards, rules, fixed names, learned categories, waiting and rejected messages. */
+    val BACKUP_KEYS = listOf("card_cards", "card_rules", "card_aliases", "card_learned", "card_statements", "card_added", "card_pending", "card_rejected", "parcel_review", "parcel_rejected")
+
     fun learned(c: Context): Map<String, String> = read(c, "card_learned", learnedSer, emptyMap())
     /** 2.6: the category chosen for a business is remembered for its next charges. */
     fun learn(c: Context, merchant: String, category: String) {
@@ -188,6 +191,7 @@ object CardSpend {
         when (rule?.action) {
             "IGNORE" -> { saveRejected(c, _rejected.value + ch.copy(rejectedAt = System.currentTimeMillis(), reason = "RULE")); return true }
             "AUTO" -> {
+                receiptOf(c, ch)?.let { r -> saveAdded(c, _added.value + CardAdded(ch.last4, value(ch), ch.at, listOf(r.id), auto = false)); return true }
                 val cat = rule.category.ifBlank { ch.category }
                 val ids = addToBudget(c, ch.copy(category = cat))
                 if (ids.isNotEmpty()) {
@@ -245,13 +249,34 @@ object CardSpend {
         return ids
     }
 
+    /**
+     * 2.9: the entry a scanned receipt already made for this purchase (same amount, up to 2 days apart), if no other charge took it.
+     * Its id starts with [RECEIPT].
+     */
+    const val RECEIPT = "rc-"
+    private suspend fun receiptOf(c: Context, ch: CardCharge): BudgetEntryEntity? {
+        if (ch.kind != "CHARGE" || ch.installments > 1) return null
+        val k = (c.applicationContext as SmartFamilyApp).container
+        val used = _added.value.flatMap { it.entryIds }.toSet()
+        return k.db.budgetEntrys().allForFamily(ch.familyId.ifBlank { k.settings.current().activeFamilyId })
+            .filter { it.id.startsWith(RECEIPT) && it.id !in used && samePurchase(it, value(ch), ch.at) }.minByOrNull { kotlin.math.abs(it.date - ch.at) }
+    }
+    fun samePurchase(e: BudgetEntryEntity, amount: Double, at: Long) = e.kind == "EXPENSE" && !e.monthly && e.deletedAt == null &&
+        kotlin.math.abs(e.amount - amount) < 0.05 && kotlin.math.abs(e.date - at) <= 2 * 86_400_000L
+
     /** "Add to budget" on a pending charge (the category may have been changed → remembered for that business). */
     suspend fun approve(c: Context, id: String, category: String? = null, shekels: Double? = null): List<String> = lock.withLock {
         load(c)
         val ch = withIls(c, (_pending.value.firstOrNull { it.id == id } ?: return emptyList()).let { if (shekels != null) it.copy(ils = shekels) else it })
         val cat = category ?: ch.category
         if (cat != ch.category) learn(c, ch.merchant, cat)
-        val ids = addToBudget(c, ch.copy(category = cat))
+        val receipt = receiptOf(c, ch)
+        if (receipt != null) com.rimon.smartfamily.ui.Undo.offer(R.string.cs_receipt_there, R.string.receipt_add_anyway) {
+            // "add anyway": two purchases that only look alike
+            val more = addToBudget(c, ch.copy(category = cat))
+            saveAdded(c, _added.value.filterNot { it.entryIds == listOf(receipt.id) } + CardAdded(ch.last4, value(ch), ch.at, more, auto = false))
+        }
+        val ids = receipt?.let { listOf(it.id) } ?: addToBudget(c, ch.copy(category = cat))
         if (ids.isNotEmpty()) {
             savePending(c, _pending.value.filterNot { it.id == id })
             clearNote(c, id)

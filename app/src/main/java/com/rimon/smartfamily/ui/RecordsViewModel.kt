@@ -61,6 +61,7 @@ class RecordsViewModel(app: Application) : AndroidViewModel(app) {
     fun pay(x: RecurringPaymentEntity, amount: Double, record: Boolean) = go {
         val app = getApplication<Application>()
         val done = com.rimon.smartfamily.smart.Bills.pay(app, x, amount, record)
+        if (done.stale) { _messages.tryEmit(UiMessage.Res(com.rimon.smartfamily.R.string.rem_already)); return@go }
         Undo.offer(com.rimon.smartfamily.R.string.bill_paid_msg) { com.rimon.smartfamily.smart.Bills.undo(app, done) }
     }
     suspend fun alreadyPaid(x: RecurringPaymentEntity): Boolean = com.rimon.smartfamily.smart.Bills.already(getApplication(), x, x.amount) != null

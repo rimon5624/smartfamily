@@ -42,10 +42,13 @@ object ChatNotifier {
         }
         val prefs = context.getSharedPreferences("sf_chat", Context.MODE_PRIVATE)
         val since = prefs.getLong("last_notified", System.currentTimeMillis() - 60 * 60 * 1000)
+        // 2.9: what arrives during Shabbat / a holiday is kept, and announced after it
+        if (Zmanim.isHolyTime(Cities.byKey(s.zmanimCity))) { if (!prefs.contains("last_notified")) prefs.edit().putLong("last_notified", since).apply(); return }
+        val read = HashMap<String, Long>()
         val incoming = c.chat.incomingSince(since, s.userId).filter { it.chatId != openChatId }
+            .filter { m -> m.sentAt > read.getOrPut(m.chatId) { c.db.chatReads().get("${m.chatId}|${s.userId}")?.lastReadAt ?: 0L } }
         if (incoming.isEmpty()) return
         prefs.edit().putLong("last_notified", incoming.maxOf { it.sentAt }).apply()
-        if (Zmanim.isHolyTime(Cities.byKey(s.zmanimCity))) return
         val names = c.db.members().all().associate { it.userId to it.displayName }
         val lines = incoming.takeLast(6).map { m ->
             val p = c.chat.decrypt(m)

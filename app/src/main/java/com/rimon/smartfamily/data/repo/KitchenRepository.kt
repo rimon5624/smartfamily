@@ -74,7 +74,7 @@ class KitchenRepository(
     suspend fun addMissingToList(familyId: String, userId: String, ingredients: List<Ingredient>, factor: Double, defaultListName: String): Int {
         val inv = db.inventory().all().filter { it.familyId == familyId && it.deletedAt == null && it.quantity > 0 }
         val missing = ingredients.filter { ing ->
-            inv.none { it.name.contains(ing.name, ignoreCase = true) || ing.name.contains(it.name, ignoreCase = true) }
+            inv.none { RecipeText.sameFood(it.name, ing.name) }
         }
         if (missing.isEmpty()) return 0
         shopping.ensureDefaultList(familyId, defaultListName, userId)

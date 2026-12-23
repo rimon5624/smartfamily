@@ -37,6 +37,17 @@ data class RecipeDraft(
 )
 
 object RecipeText {
+    /**
+     * 2.9: whether something at home is this ingredient — by whole words: "חלב 3%" is "חלב", but "חלב" is not "חלבון".
+     * All the words of the shorter name have to be in the longer one.
+     */
+    fun sameFood(a: String, b: String): Boolean {
+        fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}%\"'״׳]+")).filter { it.isNotBlank() }.toSet()
+        val x = words(a); val y = words(b)
+        if (x.isEmpty() || y.isEmpty()) return false
+        return y.containsAll(x) || x.containsAll(y)
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     fun ingredientsFromJson(s: String): List<Ingredient> =

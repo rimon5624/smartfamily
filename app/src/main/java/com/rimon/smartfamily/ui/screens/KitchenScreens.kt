@@ -45,7 +45,7 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -853,7 +853,7 @@ fun UnitConverterDialog(onDismiss: () -> Unit) {
     var temp by rememberSaveable { mutableStateOf("180") }
     val a = amount.toDoubleOrNull() ?: 0.0
     val perCup = items.first { it.first == what }.second
-    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.cook_converter)) },
+    com.rimon.smartfamily.ui.components.AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.cook_converter)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceIn(null, items.map { it.first to stringResource(when (it.first) {

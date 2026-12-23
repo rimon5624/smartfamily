@@ -1,7 +1,7 @@
 package com.rimon.smartfamily.ui.screens
 
 import com.rimon.smartfamily.ui.components.SfTopAppBar
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.NetworkCheck
@@ -326,7 +326,7 @@ private fun WatchDialog(vm: PriceViewModel, l: com.rimon.smartfamily.data.repo.P
     val m = l.match ?: return
     var target by rememberSaveable { mutableStateOf(String.format(java.util.Locale.US, "%.2f", m.price * 0.9)) }
     val hist by androidx.compose.runtime.produceState(emptyList<com.rimon.smartfamily.data.db.PriceHistoryEntity>(), m.code) { value = vm.history(m.code) }
-    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss, title = { Text(m.name) },
+    com.rimon.smartfamily.ui.components.AlertDialog(onDismissRequest = onDismiss, title = { Text(m.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.prices_now, shekel(m.price)) + if (m.unitPrice > 0) " · " + stringResource(R.string.prices_unit, shekel(m.unitPrice), m.unit) else "")

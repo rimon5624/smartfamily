@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.material3.AlertDialog
+import com.rimon.smartfamily.ui.components.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -532,7 +532,7 @@ private fun PointsTab(vm: HomeLifeViewModel, viewer: Viewer, members: List<Membe
         var title by remember { mutableStateOf("") }
         var target by remember { mutableStateOf("200") }
         var reward by remember { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
+        com.rimon.smartfamily.ui.components.AlertDialog(
             onDismissRequest = { newGoal = false },
             title = { Text(stringResource(R.string.goal_points_new)) },
             text = {

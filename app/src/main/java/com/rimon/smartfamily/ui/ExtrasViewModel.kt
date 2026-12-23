@@ -129,22 +129,61 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 2.9: this month's mortgage is written when its day has come; the rates it needs are refreshed. */
+    fun refreshMortgage() = launchSafe {
+        val app = getApplication<Application>()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.rimon.smartfamily.smart.Mortgage.record(app)
+            com.rimon.smartfamily.smart.Rates.refresh(app)
+            com.rimon.smartfamily.smart.Mortgage.record(app)
+        }
+        ratesTick.value++
+    }
+    /** Changes when the rates were read again. */
+    val ratesTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+    fun bills(familyId: String) = c.db.recurringPayments().observeForFamily(familyId)
+    fun tracks(familyId: String) = c.db.mortgageTracks().observeForFamily(familyId)
+    fun plannedItems(familyId: String) = c.db.plannedExpenses().observeForFamily(familyId)
+
     fun allBudget(familyId: String) = c.db.budgetEntrys().observeForFamily(familyId)
 
     /** SHP-15 / BUD-1: a receipt photo becomes a budget expense and purchase history (Gemini free tier). */
     fun receipt(familyId: String, uri: android.net.Uri) = launchSafe {
         val t = c.gemini.askWithImage(getApplication(), uri,
-            "This is a shop receipt (often Hebrew). Answer only JSON: {\"store\":string,\"date\":\"yyyy-MM-dd\" or \"\",\"total\":number,\"items\":[{\"name\":string,\"price\":number,\"qty\":number}]}")
+            "This is a shop receipt (often Hebrew). Answer only JSON: {\"store\":string,\"date\":\"yyyy-MM-dd\" or \"\",\"total\":number,\"category\":one of [food,home,health,beauty,clothes,kids,education,car,pets,gifts,fun,other] by what was bought,\"items\":[{\"name\":string,\"price\":number,\"qty\":number}]}")
         val o = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; isLenient = true }.parseToJsonElement(t.substringAfter("```json").substringAfter("```").substringBefore("```").trim().ifBlank { t }) as kotlinx.serialization.json.JsonObject }.getOrNull()
             ?: return@launchSafe _messages.tryEmit(UiMessage.Res(R.string.receipt_failed)).let { }
         fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
         val total = str("total").toDoubleOrNull() ?: 0.0
         val date = runCatching { java.time.LocalDate.parse(str("date")) }.getOrNull()?.let { com.rimon.smartfamily.smart.JewishDays.startMs(it) + 12 * 3_600_000L } ?: System.currentTimeMillis()
         val uid = c.settings.current().userId
-        if (total > 0) repo.saveEntry(BudgetEntryEntity(id = repo.newId(), familyId = familyId, amount = total, category = "food", note = str("store").ifBlank { getApplication<Application>().getString(R.string.receipt_note) }, date = date, payer = uid, createdBy = uid))
+        val added = total <= 0 || saveReceipt(familyId, str("store"), str("category"), total, date)
         val items = (o["items"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.let { j -> (j["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content } }
         c.shopping.recordPurchases(familyId, items, uid, date)
-        _messages.tryEmit(UiMessage.Res(R.string.receipt_saved, String.format("%.0f", total)))
+        if (added) _messages.tryEmit(UiMessage.Res(R.string.receipt_saved, String.format("%.0f", total)))
+    }
+
+    /**
+     * 2.9: one expense for a receipt, in the category of the shop (a fixed name / learned category first, then what the reader said).
+     * If the purchase is in the budget already (from the card's SMS, or typed) nothing is added — with "Add anyway". Returns whether it was added.
+     */
+    suspend fun saveReceipt(familyId: String, store: String, read: String, total: Double, date: Long): Boolean {
+        val app = getApplication<Application>()
+        val uid = uid()
+        com.rimon.smartfamily.smart.CardSpend.load(app)
+        val alias = com.rimon.smartfamily.smart.CardSpend.aliases.value.firstOrNull { it.contains.isNotBlank() && store.contains(it.contains.trim(), true) }
+        val name = alias?.name ?: store
+        val category = alias?.category?.ifBlank { null } ?: com.rimon.smartfamily.smart.CardSmsParser.categoryOf(name, com.rimon.smartfamily.smart.CardSpend.learned(app)).takeIf { it != "other" }
+            ?: read.trim().lowercase().takeIf { r -> r != "salary" && com.rimon.smartfamily.ui.screens.BUDGET_CATS.any { it.first == r } } ?: "other"
+        val e = BudgetEntryEntity(id = com.rimon.smartfamily.smart.CardSpend.RECEIPT + repo.newId(), familyId = familyId, amount = total, category = category,
+            note = name.ifBlank { app.getString(R.string.receipt_note) }, date = date, payer = uid, createdBy = uid)
+        if (c.db.budgetEntrys().allForFamily(familyId).any { com.rimon.smartfamily.smart.CardSpend.samePurchase(it, total, date) }) {
+            // no "rc-" here: the SMS of the other purchase was already used
+            Undo.offer(R.string.receipt_there, R.string.receipt_add_anyway) { repo.saveEntry(e.copy(id = repo.newId())) }
+            return false
+        }
+        repo.saveEntry(e)
+        return true
     }
 
     /** BUD-3: export a month to CSV (opens in Excel / Google Sheets). */

@@ -62,7 +62,7 @@ class TodayWidget : AppWidgetProvider() {
                 val info = runCatching { com.rimon.smartfamily.smart.JewishDays.info(today, com.rimon.smartfamily.smart.Cities.byKey(s.zmanimCity)) }.getOrNull()
                 val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                 val events = c.homeLife.expand(c.homeLife.allEventsForReminders().filter { s.activeFamilyId.isEmpty() || it.familyId == s.activeFamilyId }, now, end)
-                    .sortedBy { it.start }.map { "🗓 " + fmt.format(it.start) + " " + it.event.title }
+                    .sortedBy { it.start }.map { "🗓 " + (if (it.event.allDay) "" else fmt.format(it.start) + " ") + it.event.title }
                 val chores = c.homeLife.choresDueBefore(end).filter { s.activeFamilyId.isEmpty() || it.familyId == s.activeFamilyId }.map { "✔ " + it.title }
                 val parcels = c.db.parcels().waiting().filter { s.activeFamilyId.isEmpty() || it.familyId == s.activeFamilyId }
                     .map { "📦 " + (com.rimon.smartfamily.parcels.ParcelInbox.details(context, it)?.let { d -> com.rimon.smartfamily.parcels.ParcelInbox.describe(context, d) } ?: it.storeName) }

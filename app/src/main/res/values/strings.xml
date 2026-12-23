@@ -2233,4 +2233,15 @@
     <string name="rt_raw">As in the message</string>
     <string name="rt_statement">Monthly total of the card</string>
     <string name="rt_title">Check the recognition</string>
+    <string name="tc_title">Still to leave this month</string>
+    <string name="tc_left">Left after all of these</string>
+    <string name="tc_more">%1$d more — tap to show</string>
+    <string name="tc_prime_missing">The prime rate is missing — tap to type it</string>
+    <string name="mg_auto">Written into the budget by itself on day %1$d of each month (housing · mortgage)</string>
+    <string name="rem_already">Already marked, not counted again</string>
+    <string name="cs_receipt_there">Already in the budget from the scanned receipt, not added again</string>
+    <string name="receipt_there">This purchase is already in the budget, not added again</string>
+    <string name="receipt_add_anyway">Add anyway</string>
+    <string name="pocket_all">Show all %1$d</string>
+    <string name="pocket_less">Show the latest</string>
 </resources>
