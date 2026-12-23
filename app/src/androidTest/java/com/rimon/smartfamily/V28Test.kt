@@ -214,7 +214,7 @@ class V28Test {
             go("money/0"); shot("7_bills")
             MainActivity.focus.value = "bill:v28-ui"; compose.waitUntil(5_000) { MainActivity.focus.value == null }; shot("8_bill_paid")
             compose.onNodeWithText(ctx.getString(R.string.bill_record)).assertExists()
-            backOnDialog(ctx.getString(R.string.bill_record)); compose.waitUntil(5_000) { !has("dialog_title") }
+            backOnDialog(); compose.waitUntil(5_000) { !has("dialog_title") }
             MainActivity.focus.value = "day:" + LocalDate.now(il); go("calendar"); compose.waitUntil(5_000) { MainActivity.focus.value == null }; shot("9_day_from_reminder")
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             go("settings"); runCatching { compose.onNodeWithTag("rem_home").performScrollTo() }; shot("10_reminder_switches")

@@ -295,7 +295,7 @@ class V29Test {
                 compose.onAllNodesWithTag("pocket_row").onFirst().performScrollTo().performClick(); Thread.sleep(800); shot("5_pocket_edit")
                 compose.onAllNodesWithText(ctx.getString(R.string.delete)).onFirst().assertExists()
                 // Back closes the dialog only, not the screen behind it
-                backOnDialog(ctx.getString(R.string.delete)); compose.waitUntil(5_000) { !has("dialog_title") }; assertTrue(has("pocket_row"))
+                backOnDialog(); compose.waitUntil(5_000) { !has("dialog_title") }; assertTrue(has("pocket_row"))
             }
         } finally { runBlocking {
             c.db.mortgageTracks().get("v29-t3")?.let { c.db.mortgageTracks().upsert(it.copy(deletedAt = 1L)) }

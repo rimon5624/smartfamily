@@ -2,14 +2,18 @@ package com.rimon.smartfamily
 
 import androidx.test.platform.app.InstrumentationRegistry
 
-/** Waits until the dialog that shows [text] is the active window (a key pressed before that goes to the screen behind it), then presses Back. */
-fun backOnDialog(text: String) {
+/** Waits until the open dialog's window has the focus (a key pressed before that goes to the screen behind it), then presses Back. */
+fun backOnDialog() {
     val inst = InstrumentationRegistry.getInstrumentation()
     val until = System.currentTimeMillis() + 10_000
-    while (inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text).isNullOrEmpty()) {
-        check(System.currentTimeMillis() < until) { "the dialog never became the active window: $text" }
+    fun windows(): List<Pair<String, Boolean>> {
+        var l = emptyList<Pair<String, Boolean>>()
+        inst.runOnMainSync { l = android.view.inspector.WindowInspector.getGlobalWindowViews().filter { it.isShown }.map { it.javaClass.simpleName + it.width + "x" + it.height to it.hasWindowFocus() } }
+        return l
+    }
+    while (windows().let { it.size < 2 || !it.last().second }) {
+        check(System.currentTimeMillis() < until) { "the dialog's window has no focus: ${windows()}" }
         Thread.sleep(200)
     }
-    Thread.sleep(300)
     inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
 }
