@@ -44,7 +44,7 @@ data class Session(
  * Only the project URL and the public anon key live on the phone; row-level security on the
  * server decides what each user may read or write.
  */
-class SupabaseApi(
+open class SupabaseApi(
     private val crypto: KeystoreCrypto,
     private val config: suspend () -> Pair<String, String>,
 ) {
@@ -112,7 +112,7 @@ class SupabaseApi(
 
     // ---- REST ----
 
-    suspend fun upsert(table: String, rowsJson: String, onConflict: String) {
+    open suspend fun upsert(table: String, rowsJson: String, onConflict: String) {
         call(
             "POST", "/rest/v1/$table?on_conflict=$onConflict", rowsJson,
             extraHeaders = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
@@ -125,7 +125,7 @@ class SupabaseApi(
     }
 
     /** Rows changed on the server after [since] (server milliseconds), oldest first. */
-    suspend fun changedSince(table: String, since: Long, limit: Int = 500): String =
+    open suspend fun changedSince(table: String, since: Long, limit: Int = 500): String =
         call("GET", "/rest/v1/$table?select=*&updated_at=gt.$since&order=updated_at.asc&limit=$limit", null)
 
     /** 2.2: calls an Edge Function as the signed-in user. */
