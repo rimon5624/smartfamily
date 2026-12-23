@@ -126,6 +126,29 @@ class V29Test {
         assertEquals("the same purchase was counted twice", 1, n.size)
     }
 
+    /** Presses a button of a reminder and waits until the app has finished handling it. */
+    private fun press(action: String, item: Reminders.Item) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        val end = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: android.content.Intent) { done.countDown() } }
+        ctx.sendOrderedBroadcast(ReminderReceiver.intent(ctx, action, item).addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND), null, end, null, 0, null, null)
+        assertTrue("the button was not handled", done.await(60, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    /** The buttons themselves work: a reminder that is still open is marked. */
+    @Test fun a7_openButtonsWork() = runBlocking {
+        val today = LocalDate.now(Reminders_zone); val now = System.currentTimeMillis()
+        val p = RecurringPaymentEntity(id = "v29-bill2", familyId = fam, title = "מים בדיקה", amount = 80.0, nextDate = today.toString(), createdBy = me)
+        val ch = ChoreEntity(id = "v29-chore2", familyId = fam, title = "כביסה בדיקה", schedule = "DAILY", points = 5, nextDue = now - 60_000L, createdBy = me)
+        c.db.recurringPayments().upsert(p); c.db.chores().upsert(ch)
+        val items = Reminders.collect(ctx, today.atTime(10, 0).atZone(Reminders_zone).toInstant().toEpochMilli()) + Reminders.collect(ctx, now)
+        press(ReminderReceiver.PAID, items.first { it.id == p.id }); press(ReminderReceiver.DONE, items.first { it.id == ch.id })
+        val next = c.db.recurringPayments().get(p.id)!!.nextDate
+        val points = c.db.pointsEntrys().all().filter { it.reason == ch.title }.sumOf { it.delta }
+        c.db.recurringPayments().upsert(p.copy(deletedAt = 1L)); c.db.chores().upsert(ch.copy(deletedAt = 1L))
+        c.db.budgetEntrys().allForFamily(fam).filter { it.note == p.title }.forEach { c.db.budgetEntrys().upsert(it.copy(deletedAt = 1L)) }
+        assertEquals(today.plusMonths(1).toString(), next); assertEquals(5, points)
+    }
+
     /** 4a. "Paid" on a notification of a bill that was already paid does not skip a month. */
     @Test fun a4_oldPaidButtonDoesNothing() = runBlocking {
         val today = LocalDate.now(Reminders_zone)
@@ -134,7 +157,7 @@ class V29Test {
         val item = Reminders.collect(ctx, today.atTime(10, 0).atZone(Reminders_zone).toInstant().toEpochMilli()).first { it.id == p.id }
         Bills.pay(ctx, p, 90.0, true)                                             // the other parent
         val next = c.db.recurringPayments().get(p.id)!!.nextDate
-        ctx.sendBroadcast(ReminderReceiver.intent(ctx, ReminderReceiver.PAID, item)); Thread.sleep(2500)
+        press(ReminderReceiver.PAID, item)
         val after = c.db.recurringPayments().get(p.id)!!
         val entries = c.db.budgetEntrys().allForFamily(fam).filter { it.note == "גז בדיקה" }
         c.db.recurringPayments().upsert(after.copy(deletedAt = 1L)); entries.forEach { c.db.budgetEntrys().upsert(it.copy(deletedAt = 1L)) }
@@ -148,7 +171,7 @@ class V29Test {
         c.db.chores().upsert(ch)
         val item = Reminders.collect(ctx, now).first { it.id == ch.id }
         c.homeLife.complete(ch.id, me, false, Cities.byKey(c.settings.current().zmanimCity))
-        ctx.sendBroadcast(ReminderReceiver.intent(ctx, ReminderReceiver.DONE, item)); Thread.sleep(2500)
+        press(ReminderReceiver.DONE, item)
         val points = c.db.pointsEntrys().all().filter { it.reason == "כלים בדיקה" && it.deletedAt == null }
         c.db.chores().upsert(ch.copy(deletedAt = 1L))
         assertEquals("points given twice", 5, points.sumOf { it.delta })
