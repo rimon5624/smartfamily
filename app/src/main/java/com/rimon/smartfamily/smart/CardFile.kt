@@ -180,7 +180,8 @@ object CardFile {
     fun pair(rows: List<Pair<Row, Double>>, entries: List<BudgetEntryEntity>, zone: ZoneId): List<Boolean> {
         val free = entries.filter { it.deletedAt == null && it.kind == "EXPENSE" }.map { it to Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate() }.toMutableList()
         return rows.map { (r, ils) ->
-            val hit = free.filter { (e, d) -> abs(e.amount - ils) < (if (r.installments > 1) 1.0 else 0.05) && abs(java.time.temporal.ChronoUnit.DAYS.between(d, r.budgetDate)) <= 3 }
+            val tolerance = if (r.installments > 1) 1.0 else 0.05   // installments are rounded
+            val hit = free.filter { (e, d) -> abs(e.amount - ils) <= tolerance && abs(java.time.temporal.ChronoUnit.DAYS.between(d, r.budgetDate)) <= 3 }
                 .minByOrNull { (_, d) -> abs(java.time.temporal.ChronoUnit.DAYS.between(d, r.budgetDate)) }
             if (hit != null) free.remove(hit)
             hit != null
