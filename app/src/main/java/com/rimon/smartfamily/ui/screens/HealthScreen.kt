@@ -114,6 +114,7 @@ fun HealthScreen(isAdmin: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit)
     var security by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var securityChecked by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
+    var smsFound by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var crashSend by remember { mutableStateOf(CrashLog.sendEnabled(context)) }
     LaunchedEffect(tick) {
         settings = k.settings.current()
@@ -164,6 +165,13 @@ fun HealthScreen(isAdmin: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit)
         rows += stringResource(R.string.hl_sec_parcels) to listOf(
             HealthRow(stringResource(R.string.hl_sms), stringResource(when { !smsOn -> R.string.hl_off_by_choice; sms -> R.string.hl_allowed; else -> R.string.hl_not_allowed }),
                 if (!smsOn) null else sms, if (smsOn && !sms) stringResource(R.string.hl_fix) else null) { onOpen("parcels_setup") },
+            // 3.1: is anything read at all, and a check on demand
+            HealthRow(stringResource(R.string.sm_title), com.rimon.smartfamily.parcels.SmsCatchUp.let { x ->
+                    (if (x.lastLive(context) > 0) stringResource(R.string.sm_last, Health.agoText(context, x.lastLive(context))) else stringResource(R.string.sm_never)) +
+                        (if (x.missed(context) > 0) " " + stringResource(R.string.sm_missed, x.missed(context)) else "") + (smsFound?.let { "\n" + stringResource(R.string.sm_found, it.first, it.second) } ?: "") },
+                if (!smsOn && !com.rimon.smartfamily.smart.CardSpend.enabled(context)) null else sms, if (sms && smsOn) stringResource(R.string.sm_check) else null) {
+                scope.launch { smsFound = withContext(Dispatchers.IO) { com.rimon.smartfamily.parcels.SmsCatchUp.run(context, force = true); ParcelSmsScan.scan(context, 14) }; tick++ }
+            },
             HealthRow(stringResource(R.string.hl_listener), stringResource(if (listen) R.string.hl_allowed else R.string.hl_not_allowed), if (ParcelInbox.appsOn(context).isNotEmpty()) listen else null,
                 if (ParcelInbox.appsOn(context).isNotEmpty() && !listen) stringResource(R.string.hl_fix) else null) { onOpen("parcels_setup") },
         )

@@ -70,7 +70,7 @@ open class SupabaseApi(
         crypto.put(SESSION, stamped?.let { json.encodeToString(Session.serializer(), it) })
     }
 
-    val isSignedIn: Boolean get() = session() != null
+    open val isSignedIn: Boolean get() = session() != null
 
     // ---- auth ----
 

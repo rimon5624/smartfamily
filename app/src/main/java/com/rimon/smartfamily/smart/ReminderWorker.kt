@@ -24,6 +24,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         // 2.9: a mortgage that depends on prime or the CPI keeps them up to date
         runCatching { if (c.db.mortgageTracks().all().any { it.deletedAt == null && (it.kind == "PRIME" || it.kind.endsWith("_CPI")) }) Rates.refresh(applicationContext) }
         runCatching { Mortgage.record(applicationContext) }
+        runCatching { com.rimon.smartfamily.parcels.SmsCatchUp.run(applicationContext) } // 3.1: messages the phone did not deliver in time
         // 2.6 money reminders: card billing days, category limits, salaries — not during Shabbat / holidays
         if (!runCatching { Zmanim.isHolyTime(Cities.byKey(s.zmanimCity)) }.getOrDefault(false)) {
             runCatching { CardSpend.check(applicationContext) }

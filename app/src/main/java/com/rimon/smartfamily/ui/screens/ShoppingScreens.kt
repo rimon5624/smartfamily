@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -180,6 +181,9 @@ fun ShoppingListScreen(vm: ShoppingViewModel, viewer: Viewer, listId: String, on
     var finishing by remember { mutableStateOf(false) }
     var showCart by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ListItemEntity?>(null) }
+    val regulars by remember(viewer.familyId) { vm.regulars(viewer.familyId) }.collectAsState(initial = emptyList())
+    var pickRegulars by remember { mutableStateOf(false) }
+    var shopPlaces by remember { mutableStateOf(false) }
 
     LaunchedEffect(listId) { vm.liveSync() }
     var party by remember { mutableStateOf<Long?>(null) }
@@ -235,6 +239,7 @@ fun ShoppingListScreen(vm: ShoppingViewModel, viewer: Viewer, listId: String, on
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.shop_rename)) }, onClick = { menu = false; renaming = true })
                                 if (!isTemplate) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.sp_title)) }, onClick = { menu = false; shopPlaces = true })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.shop_save_template)) }, onClick = { menu = false; savingTemplate = true })
                                     if (templates.isNotEmpty()) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.shop_apply_template)) }, onClick = { menu = false; pickingTemplate = true })
@@ -290,6 +295,11 @@ fun ShoppingListScreen(vm: ShoppingViewModel, viewer: Viewer, listId: String, on
                     enabled = !busy,
                 )
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                // 3.1: what the family always buys, in one tap
+                val more = regulars.filter { it.name.trim().lowercase() !in onList }
+                if (!isTemplate && more.size >= 3) androidx.compose.material3.FilledTonalButton(onClick = { pickRegulars = true }, modifier = Modifier.padding(top = 8.dp).testTag("rg_open")) { Text("⭐ " + stringResource(R.string.rg_title)) }
+                if (pickRegulars) RegularsDialog(more, onDismiss = { pickRegulars = false }) { l -> pickRegulars = false; vm.addRegulars(listId, l, viewer.isChild) }
+                if (shopPlaces) ShopPlacesDialog { shopPlaces = false }
             }
             if (!isTemplate && dueStaples.isNotEmpty()) item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {

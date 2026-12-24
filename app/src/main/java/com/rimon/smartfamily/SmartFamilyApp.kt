@@ -23,6 +23,7 @@ import com.rimon.smartfamily.sync.SyncEngine
 import com.rimon.smartfamily.sync.SyncScheduler
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.onEach
 
 /** Manual dependency container: one instance of each service for the whole app. */
 class AppContainer(context: Context) {
@@ -78,9 +79,14 @@ class SmartFamilyApp : Application() {
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { container.realtime.stop() }
         })
         scope.launch {
-            container.realtime.changes.debounce(250).collect {
-                container.sync.syncTables(setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads", "parcels"))
-                runCatching { com.rimon.smartfamily.smart.ChatNotifier.afterSync(this@SmartFamilyApp, container) }
+            // 3.1: only what changed is fetched; the chat tables always together (keys before messages)
+            val chat = setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads", "parcels")
+            val waiting = java.util.Collections.synchronizedSet(HashSet<String>())
+            container.realtime.changes.onEach { waiting += it }.debounce(250).collect {
+                val t = synchronized(waiting) { waiting.toSet().also { waiting.clear() } }
+                container.sync.syncTables(t.filter { it !in chat }.toSet() + if (t.any { it in chat }) chat else emptySet())
+                if (t.any { it in chat }) runCatching { com.rimon.smartfamily.smart.ChatNotifier.afterSync(this@SmartFamilyApp, container) }
+                else runCatching { com.rimon.smartfamily.widget.Widgets.refresh(this@SmartFamilyApp) }
             }
         }
     }

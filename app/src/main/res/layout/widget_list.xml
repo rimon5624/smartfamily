@@ -20,6 +20,17 @@
             android:textSize="15sp"
             android:textStyle="bold" />
         <TextView
+            android:id="@+id/w_mic"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/widget_plus"
+            android:contentDescription="@string/shop_voice"
+            android:gravity="center"
+            android:text="🎤"
+            android:textSize="16sp"
+            android:visibility="gone" />
+        <TextView
             android:id="@+id/w_add"
             android:layout_width="36dp"
             android:layout_height="36dp"

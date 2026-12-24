@@ -99,7 +99,7 @@ fun MoneyTodayCard(vm: ExtrasViewModel, familyId: String, onOpen: () -> Unit, on
                 } else {
                     Text(show(if (r.left < 0) abs(r.left) else r.today), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("now_safe"),
                         color = if (r.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(if (r.left < 0) stringResource(R.string.st_over_sub, r.days) else stringResource(if (r.byCap) R.string.st_left_cap else R.string.st_left, show(r.left), r.days), style = MaterialTheme.typography.bodyMedium)
+                    Text(if (r.left < 0) stringResource(if (r.byCap) R.string.st_over_cap else R.string.st_over_sub, r.days) else stringResource(if (r.byCap) R.string.st_left_cap else R.string.st_left, show(r.left), r.days), style = MaterialTheme.typography.bodyMedium)
                     if (r.expectedIncome > 0) Text(stringResource(R.string.st_expected, show(r.expectedIncome)), style = MaterialTheme.typography.bodySmall)
                 }
                 if (week.isNotEmpty()) {
@@ -172,7 +172,7 @@ fun EmptyAreasCard(familyId: String, on: Set<AppModule>, onHide: (List<AppModule
         }
     }
     if (choose) {
-        var picked by remember { mutableStateOf(empty.toSet()) }
+        var picked by remember { mutableStateOf(emptySet<AppModule>()) }
         AlertDialog(
             onDismissRequest = { choose = false },
             title = { Text(stringResource(R.string.ea_dialog)) },

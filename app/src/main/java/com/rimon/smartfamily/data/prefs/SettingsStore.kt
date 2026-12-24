@@ -68,7 +68,7 @@ data class AppSettings(
     val supabaseConfigured: Boolean get() = supabaseUrl.isNotBlank() && supabaseAnonKey.isNotBlank()
 }
 
-class SettingsStore(private val context: Context) {
+open class SettingsStore(private val context: Context) {
 
     private object K {
         val language = stringPreferencesKey("language")
@@ -111,7 +111,7 @@ class SettingsStore(private val context: Context) {
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p -> p.toSettings() }
 
-    suspend fun current(): AppSettings = settings.first()
+    open suspend fun current(): AppSettings = settings.first()
 
     private fun Preferences.toSettings() = AppSettings(
         language = this[K.language] ?: "",
@@ -205,18 +205,17 @@ class SettingsStore(private val context: Context) {
         it[K.supabaseAnonKey] = anonKey.trim()
     }
 
-    suspend fun setSyncResult(at: Long, error: String) = context.dataStore.edit {
+    open suspend fun setSyncResult(at: Long, error: String) { context.dataStore.edit {
         if (error.isEmpty()) it[K.lastSyncAt] = at
         it[K.lastSyncError] = error
-    }
+    } }
 
-    suspend fun lastPull(table: String): Long =
+    open suspend fun lastPull(table: String): Long =
         context.dataStore.data.first()[longPreferencesKey("pull_$table")] ?: 0L
 
-    suspend fun setLastPull(table: String, value: Long) =
-        context.dataStore.edit { it[longPreferencesKey("pull_$table")] = value }
+    open suspend fun setLastPull(table: String, value: Long) { context.dataStore.edit { it[longPreferencesKey("pull_$table")] = value } }
 
-    suspend fun resetPulls(tables: List<String>) = context.dataStore.edit { p ->
+    open suspend fun resetPulls(tables: List<String>) { context.dataStore.edit { p ->
         tables.forEach { p.remove(longPreferencesKey("pull_$it")) }
-    }
+    } }
 }

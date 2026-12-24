@@ -28,13 +28,15 @@ class Realtime(private val api: SupabaseApi) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     @Volatile private var socket: WebSocket? = null
-    private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 256)
     /** 2.5: when the live connection opened (0 = not connected now). */
     @Volatile var connectedSince: Long = 0L; private set
     /** Emits the table name of every change the server reports. */
     val changes: SharedFlow<String> = _changes
 
-    private val tables = listOf("chat_messages", "chat_reactions", "chat_reads", "chats", "chat_keys", "parcels")
+    private val tables = listOf("chat_messages", "chat_reactions", "chat_reads", "chats", "chat_keys", "parcels",
+        // 3.1: the budget, shopping, chores and calendar too
+        "budget_entries", "budget_limits", "recurring_payments", "list_items", "shopping_lists", "chores", "chore_completions", "events")
 
     /** Starts (or keeps) the socket; reconnects with back-off until [stop]. */
     fun start() {

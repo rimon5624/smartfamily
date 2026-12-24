@@ -41,14 +41,15 @@ object ParcelNearby {
     suspend fun refresh(c: Context) {
         val client = runCatching { LocationServices.getGeofencingClient(c) }.getOrNull() ?: return
         runCatching { client.removeGeofences(pending(c)) }
-        if (!ParcelInbox.nearbyOn(c) || !hasPermissions(c)) return
+        if (!hasPermissions(c)) return
+        val shops = com.rimon.smartfamily.smart.ShopPlaces.fences(c)   // 3.1: saved supermarkets
         val k = (c.applicationContext as SmartFamilyApp).container
-        val fences = k.db.parcels().waiting().mapNotNull { p ->
+        val fences = shops + (if (!ParcelInbox.nearbyOn(c)) emptyList() else k.db.parcels().waiting().mapNotNull { p ->
             val d = ParcelInbox.details(c, p) ?: return@mapNotNull null
             if (d.lat == null || d.lng == null) return@mapNotNull null
             Geofence.Builder().setRequestId(p.id).setCircularRegion(d.lat, d.lng, RADIUS)
                 .setExpirationDuration(21L * 86_400_000L).setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_DWELL).setLoiteringDelay(4 * 60_000).build()
-        }.take(90)
+        }).take(90 - shops.size)
         if (fences.isEmpty()) return
         val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(fences).build()
         runCatching { client.addGeofences(req, pending(c)) }
@@ -65,6 +66,7 @@ class ParcelGeofenceReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                if (!dwell) ids.filter { it.startsWith(com.rimon.smartfamily.smart.ShopPlaces.PREFIX) }.forEach { com.rimon.smartfamily.smart.ShopPlaces.arrived(context.applicationContext, it.removePrefix(com.rimon.smartfamily.smart.ShopPlaces.PREFIX)) }
                 val k = (context.applicationContext as SmartFamilyApp).container
                 val here = ids.mapNotNull { k.db.parcels().get(it) }.filter { it.deletedAt == null && it.status != "COLLECTED" }
                 if (here.isEmpty()) return@launch

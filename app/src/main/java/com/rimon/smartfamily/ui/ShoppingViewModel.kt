@@ -56,6 +56,14 @@ class ShoppingViewModel(app: Application) : AndroidViewModel(app) {
     // ---- observation ----
     fun lists(familyId: String) = repo.observeLists(familyId, false)
     fun templates(familyId: String) = repo.observeLists(familyId, true)
+    fun regulars(familyId: String) = repo.observeRegulars(familyId)
+    fun addRegulars(listId: String, l: List<com.rimon.smartfamily.data.db.FrequentItem>, asRequest: Boolean) = launchSafe {
+        addDrafts(listId, l.map { ItemDraft(it.name, unit = it.unit, category = it.category) }, asRequest)
+    }
+    /** 3.1: "milk, bread and eggs" said from the widget. */
+    fun addSpoken(familyId: String, text: String, asRequest: Boolean) = launchSafe {
+        addDrafts(repo.defaultList(familyId, getApplication<Application>().getString(R.string.shop_default_list), uid()), SpeechParser.parse(text), asRequest)
+    }
     fun missing(familyId: String) = repo.observeMissing(familyId)
     fun counts(familyId: String) = repo.observeCounts(familyId)
     fun list(id: String) = repo.observeList(id)

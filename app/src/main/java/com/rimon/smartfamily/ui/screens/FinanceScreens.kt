@@ -204,6 +204,7 @@ private fun AnalysisSection(vm: FinanceViewModel, viewer: Viewer, onSection: (St
             item { OutlinedButton(onClick = { exporter.launch("budget-${ym.year}.csv") }) { Text(stringResource(R.string.an_export_year)) } }
             return@LazyColumn
         }
+        if (current) item { AnomaliesCard(entries, today) }
         item {
             SectionCard(stringResource(R.string.an_summary)) {
                 KeyValue(stringResource(R.string.budget_income), ils(income))
@@ -835,6 +836,7 @@ private fun CardsSection(viewer: Viewer, setFab: ((() -> Unit)?) -> Unit) {
                 }
             }
         }
+        item { ImportCardFile(viewer.familyId) }
         // 2.8: control over what is read from the messages
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {

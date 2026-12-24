@@ -155,7 +155,7 @@ object CardSpend {
     private fun saveAdded(c: Context, l: List<CardAdded>) { val k = l.sortedByDescending { it.at }.take(1500); write(c, "card_added", ListSerializer(CardAdded.serializer()), k); _added.value = k }
 
     /** 2.9: what a backup keeps from this phone's own (encrypted) store — cards, rules, fixed names, learned categories, waiting and rejected messages. */
-    val BACKUP_KEYS = listOf("card_cards", "card_rules", "card_aliases", "card_learned", "card_statements", "card_added", "card_pending", "card_rejected", "parcel_review", "parcel_rejected")
+    val BACKUP_KEYS = listOf("card_cards", "card_rules", "card_aliases", "card_learned", "card_statements", "card_added", "card_pending", "card_rejected", "parcel_review", "parcel_rejected", ShopPlaces.KEY)
 
     fun learned(c: Context): Map<String, String> = read(c, "card_learned", learnedSer, emptyMap())
     /** 2.6: the category chosen for a business is remembered for its next charges. */
@@ -283,6 +283,17 @@ object CardSpend {
             if (ch.kind != "INCOME") saveAdded(c, _added.value + CardAdded(ch.last4, value(ch), ch.at, ids, auto = false))
         }
         ids
+    }
+
+    /** 3.1: purchases that were just added from the card company's file — the same ones waiting from SMS are done with. */
+    fun settle(c: Context, added: List<Pair<Double, Long>>) {
+        load(c)
+        val left = added.toMutableList()
+        savePending(c, _pending.value.filterNot { ch ->
+            val hit = left.firstOrNull { (a, at) -> kotlin.math.abs(a - value(ch)) < 0.05 && kotlin.math.abs(at - ch.at) <= 3 * 86_400_000L && ch.kind != "INCOME" }
+            if (hit != null) { left.remove(hit); clearNote(c, ch.id) }
+            hit != null
+        })
     }
 
     fun setCategory(c: Context, id: String, category: String) {

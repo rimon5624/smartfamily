@@ -40,7 +40,10 @@ class ShoppingWidget : AppWidgetProvider() {
                 val body = if (items.isEmpty()) context.getString(R.string.widget_shop_empty)
                 else items.take(12).joinToString("\n") { "• " + it.name + if (it.quantity != 1.0) " ×" + it.quantity.toString().removeSuffix(".0") else "" } +
                     if (items.size > 12) "\n…+" + (items.size - 12) else ""
-                ids.forEach { id -> manager.updateAppWidget(id, views(context, context.getString(R.string.widget_shop_title, items.size), body, "shopping", "quickadd")) }
+                ids.forEach { id -> manager.updateAppWidget(id, views(context, context.getString(R.string.widget_shop_title, items.size), body, "shopping", "quickadd").apply {
+                    // 3.1: say what is missing, without opening a list
+                    setViewVisibility(R.id.w_mic, android.view.View.VISIBLE); setOnClickPendingIntent(R.id.w_mic, routeIntent(context, "shopvoice", 9102))
+                }) }
             }
             pending.finish()
         }

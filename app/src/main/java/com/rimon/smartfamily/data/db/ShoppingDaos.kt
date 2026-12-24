@@ -37,6 +37,10 @@ interface ListItemDao {
     )
     fun observeCounts(familyId: String): Flow<List<ListCount>>
 
+    /** 3.1 "our regulars": names that were put on the lists at least twice (bought, deleted or still open). */
+    @Query("SELECT name, MAX(category) AS category, MAX(unit) AS unit, COUNT(*) AS times, MAX(createdAt) AS last, MIN(createdAt) AS first FROM list_items WHERE familyId = :familyId AND status = 'ACTIVE' GROUP BY LOWER(TRIM(name)) HAVING COUNT(*) >= 2 ORDER BY times DESC, last DESC LIMIT 40")
+    fun observeRegulars(familyId: String): Flow<List<FrequentItem>>
+
     /** 3.0: what is missing at home — open items of all lists that are not deleted. */
     @Query("SELECT i.name FROM list_items i JOIN shopping_lists l ON l.id = i.listId WHERE i.familyId = :familyId AND i.deletedAt IS NULL AND l.deletedAt IS NULL AND l.isTemplate = 0 AND i.checked = 0 AND i.status = 'ACTIVE' ORDER BY i.createdAt DESC")
     fun observeMissing(familyId: String): Flow<List<String>>

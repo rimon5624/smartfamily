@@ -35,6 +35,7 @@ class ParcelSmsReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
+                SmsCatchUp.mark(context.applicationContext, text)
                 // 2.5: a card charge is never a parcel; each pipeline keeps only what is its own
                 val card = cards && com.rimon.smartfamily.smart.CardSpend.offer(context.applicationContext, text, sender, at)
                 if (!card && ParcelInbox.smsOn(context)) ParcelInbox.process(context.applicationContext, text, sender, "SMS", at)

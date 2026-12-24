@@ -337,12 +337,25 @@ private fun MainNav(vm: AppViewModel) {
         }
     }
 
+    // 3.1: "what is missing?" said from the shopping widget goes straight to the list
+    val shopVoice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { if (famId.isNotEmpty()) shopVm.addSpoken(famId, it, viewer.isChild) }
+    }
     // Shortcuts, widgets and the quick-settings tile open a route here.
     val asked by MainActivity.pendingRoute.collectAsState()
     LaunchedEffect(asked, settings?.onboardingDone) {
         val r = asked ?: return@LaunchedEffect
         MainActivity.pendingRoute.value = null
-        if (r == "quickadd") quickAdd = true else open(r)
+        when (r) {
+            "quickadd" -> quickAdd = true
+            "shopvoice" -> {
+                open("shopping")
+                val he = context.resources.configuration.locales[0].language.let { it == "iw" || it == "he" }
+                runCatching { shopVoice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (he) "he-IL" else "en-US").putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.sv_prompt))) }
+            }
+            else -> open(r)
+        }
     }
 
     // UX-8 kid mode: everything bigger (buttons, text, touch targets) for children; SENIOR is bigger still.

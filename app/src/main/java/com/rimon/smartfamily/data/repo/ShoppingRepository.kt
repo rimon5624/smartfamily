@@ -27,6 +27,15 @@ class ShoppingRepository(
 
     fun observeLists(familyId: String, templates: Boolean = false) = db.lists().observe(familyId, templates)
     fun observeList(id: String) = db.lists().observeOne(id)
+    /** 3.1: what the family puts on the list again and again — from the lists and from what was bought. */
+    fun observeRegulars(familyId: String) = kotlinx.coroutines.flow.combine(db.listItems().observeRegulars(familyId), db.purchases().observeFrequent(familyId)) { a, b ->
+        (a + b.filter { it.times >= 2 }).groupBy { it.name.trim().lowercase() }.map { (_, l) -> l.maxBy { it.times } }.sortedByDescending { it.times }.take(30)
+    }
+    /** Where a spoken or a widget item goes: the list used last; a first list is made when there is none. */
+    suspend fun defaultList(familyId: String, name: String, userId: String): String {
+        ensureDefaultList(familyId, name, userId)
+        return db.lists().all().filter { it.familyId == familyId && !it.isTemplate && it.deletedAt == null }.maxBy { it.updatedAt }.id
+    }
     fun observeMissing(familyId: String) = db.listItems().observeMissing(familyId)
     fun observeCounts(familyId: String) = db.listItems().observeCounts(familyId)
     fun observeItems(listId: String) = db.listItems().observeForList(listId)

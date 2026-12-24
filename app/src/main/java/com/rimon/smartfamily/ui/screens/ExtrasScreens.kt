@@ -537,6 +537,7 @@ fun BudgetScreen(vm: ExtrasViewModel, viewer: Viewer, onBack: () -> Unit, onMone
                         com.rimon.smartfamily.smart.Rates.prime(ctx), com.rimon.smartfamily.smart.Rates.cpi(ctx), mortgageTitle)
                 }
                 if (isThisMonth && toCome.isNotEmpty()) ToComeCard(toCome, income - expense)
+                if (!viewer.isChild) SortOtherCard(vm, allForForecast)
                 // 2.7: the same forecast as the analysis screen — today's pace blended with the 3-month habit
                 val forecast = remember(allForForecast, toCome) {
                     val z = java.time.ZoneId.systemDefault()
