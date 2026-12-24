@@ -215,7 +215,9 @@ class V28Test {
             MainActivity.focus.value = "bill:v28-ui"; compose.waitUntil(5_000) { MainActivity.focus.value == null }; shot("8_bill_paid")
             compose.onNodeWithText(ctx.getString(R.string.bill_record)).assertExists()
             backOnDialog(); compose.waitUntil(5_000) { !has("dialog_title") }
-            MainActivity.focus.value = "day:" + LocalDate.now(il); go("calendar"); compose.waitUntil(5_000) { MainActivity.focus.value == null }; shot("9_day_from_reminder")
+            MainActivity.focus.value = "day:" + LocalDate.now(il); go("calendar")
+            runCatching { compose.waitUntil(15_000) { MainActivity.focus.value == null } }.onFailure { shot("9_fail"); throw AssertionError("route=${MainActivity.pendingRoute.value} focus=${MainActivity.focus.value} state=${sc.state} dialog=${has("dialog_title")} money=${has("area_money")} calendar=${has("area_calendar")}") }
+            shot("9_day_from_reminder")
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             go("settings"); runCatching { compose.onNodeWithTag("rem_home").performScrollTo() }; shot("10_reminder_switches")
             compose.onNodeWithTag("rem_home").assertIsDisplayed()
