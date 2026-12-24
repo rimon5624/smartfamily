@@ -37,6 +37,10 @@ interface ListItemDao {
     )
     fun observeCounts(familyId: String): Flow<List<ListCount>>
 
+    /** 3.0: what is missing at home — open items of all lists that are not deleted. */
+    @Query("SELECT i.name FROM list_items i JOIN shopping_lists l ON l.id = i.listId WHERE i.familyId = :familyId AND i.deletedAt IS NULL AND l.deletedAt IS NULL AND l.isTemplate = 0 AND i.checked = 0 AND i.status = 'ACTIVE' ORDER BY i.createdAt DESC")
+    fun observeMissing(familyId: String): Flow<List<String>>
+
     @Query("SELECT * FROM list_items WHERE listId = :listId AND deletedAt IS NULL")
     suspend fun forList(listId: String): List<ListItemEntity>
 

@@ -98,6 +98,7 @@ fun HomeScreen(
         },
     ) { inner ->
         LazyVerticalGrid(
+            modifier = Modifier.testTag("screen_now"),
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 4.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

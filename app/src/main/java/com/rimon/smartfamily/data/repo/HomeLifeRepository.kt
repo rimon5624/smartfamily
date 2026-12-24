@@ -91,6 +91,15 @@ class HomeLifeRepository(
         }
     }
 
+    /**
+     * 3.0: a chore marked before its time (the 18:00 chore at noon, Friday's on Thursday) covers that time, so the next one is
+     * counted after it. Only when the due time is the regular one: a snoozed chore is counted from now.
+     */
+    fun countedFrom(c: ChoreEntity, city: ZmanimCity, now: Long = now()): Long {
+        if (c.nextDue <= now || c.schedule !in setOf(Schedule.DAILY.name, Schedule.WEEKLY.name, Schedule.BEFORE_SHABBAT.name) || (c.schedule == Schedule.WEEKLY.name && c.weekdays == 0)) return now
+        return if (kotlin.math.abs(nextDue(c, now, city) - c.nextDue) < 60_000L) c.nextDue + 60_000L else now
+    }
+
     suspend fun saveChore(c: ChoreEntity, city: ZmanimCity) {
         val withDue = if (c.nextDue == 0L || c.schedule == Schedule.BEFORE_SHABBAT.name) c.copy(nextDue = nextDue(c, now(), city)) else c
         db.chores().upsert(withDue.copy(updatedAt = now(), dirty = true))
@@ -140,7 +149,7 @@ class HomeLifeRepository(
             val rotation = c.rotation.split(',').map { it.trim() }.filter { it.isNotEmpty() }
             val nextAssignee = if (rotation.size > 1) rotation[(rotation.indexOf(c.assignee) + 1).mod(rotation.size)] else c.assignee
             val done = c.copy(lastDoneAt = now(), lastDoneBy = doneBy, assignee = nextAssignee)
-            val due = nextDue(done, now(), city)
+            val due = nextDue(done, countedFrom(c, city), city)
             db.chores().upsert(done.copy(nextDue = due, active = due != 0L || c.schedule != Schedule.ONCE.name, updatedAt = now(), dirty = true))
             true
         }

@@ -247,7 +247,8 @@ private fun MainNav(vm: AppViewModel) {
     val navOrder = com.rimon.smartfamily.model.NavItems.ordered(settings?.navOrder.orEmpty())
     val visibleNav = navOrder.filter { item ->
         when (item) {
-            com.rimon.smartfamily.model.NavItems.TODAY -> true
+            // 3.0: "Now" is the first section of the Home area; the old separate screen shows only when it was put in the bar
+            com.rimon.smartfamily.model.NavItems.TODAY -> navOrder.indexOf(item) < 4
             com.rimon.smartfamily.model.NavItems.CHAT -> chatTab
             // every area is always there (2.1.1); an area with everything off offers its switches inside
             else -> famId.isNotEmpty() && com.rimon.smartfamily.model.Hub.byKey(item) != null
@@ -379,7 +380,7 @@ private fun MainNav(vm: AppViewModel) {
                         NavigationBarItem(
                             modifier = Modifier.testTag("nav_$item"),
                             selected = selected,
-                            onClick = { goItem(item) },
+                            onClick = { if (item == "home") hubSection["home"] = "now"; goItem(item) },
                             icon = {
                                 if (item == com.rimon.smartfamily.model.NavItems.CHAT && unread > 0) androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge { Text(unread.toString()) } }) { Icon(com.rimon.smartfamily.ui.screens.navIcon(item), null) }
                                 else Icon(com.rimon.smartfamily.ui.screens.navIcon(item), null)
@@ -416,65 +417,76 @@ private fun MainNav(vm: AppViewModel) {
             if (first != com.rimon.smartfamily.model.NavItems.TODAY && nav.currentDestination?.route == Tab.HOME.route)
                 nav.navigate(com.rimon.smartfamily.model.NavItems.route(first)) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true }
         }
+        val homeContent: @Composable (PaddingValues) -> Unit = { pad ->
+            HomeScreen(
+                vm, pad,
+                onCreateFamily = { goItem("families") },
+                onOpenModules = { nav.navigate("modules/$it") },
+                onOpenCloud = { nav.navigate("cloud") },
+                extras = buildList {
+                    // 3.0: "what now" — refused changes, money, parcels, today, and features nobody uses
+                    add { com.rimon.smartfamily.ui.screens.RejectedCard() }
+                    if (famId.isNotEmpty() && AppModule.BUDGET in on && !viewer.isChild) add {
+                        com.rimon.smartfamily.ui.screens.MoneyTodayCard(extrasVm, famId, onOpen = { open("budget") }, onSetUp = { open("finance/income") })
+                    }
+                    val city = settings?.zmanimCity ?: "jerusalem"
+                    // 2.3: parcels waiting for pick-up, first on Today when there are any
+                    if (famId.isNotEmpty() && AppModule.PARCELS in on) add {
+                        com.rimon.smartfamily.ui.screens.ParcelsTodayCard(parcelsVm, viewer.familyId) { open("parcels") }
+                    }
+                    if (famId.isNotEmpty()) add {
+                        com.rimon.smartfamily.ui.screens.NowPanel(viewer, city, lifeVm, kitchenVm, shopVm,
+                            onQuickAdd = { quickAdd = true }, onSearch = { nav.navigate("search") }, onOpen = { open(it) })
+                    }
+                    add {
+                        val shabbat by produceState<com.rimon.smartfamily.smart.ShabbatTimes?>(null, city) {
+                            value = runCatching { lifeVm.shabbat(city) }.getOrNull()
+                        }
+                        var cityPick by remember { mutableStateOf(false) }
+                        val he = isHebrew()
+                        com.rimon.smartfamily.ui.screens.ShabbatCardAuto(settings?.homeShabbat ?: "AUTO", shabbat, System.currentTimeMillis(), emptyList(),
+                            onMode = { vm.setHomeCards(shabbat = it) },
+                            cityName = com.rimon.smartfamily.smart.Cities.byKey(city).let { if (he) it.he else it.en }, onCity = { cityPick = true })
+                        if (cityPick) com.rimon.smartfamily.ui.screens.CityPickerDialog(he, city, settings?.favCities.orEmpty().split(',').filter { it.isNotBlank() },
+                            onFav = { vm.toggleFavCity(it) }, onDismiss = { cityPick = false }, onPick = { vm.setZmanimCity(it); cityPick = false })
+                    }
+                    if (famId.isNotEmpty() && role?.canManage == true) add {
+                        com.rimon.smartfamily.ui.screens.EmptyAreasCard(famId, on) { list -> list.forEach { vm.setModule(famId, it, false, null) } }
+                    }
+                },
+                onOpenModule = { m ->
+                    when (m) {
+                        AppModule.SHOPPING -> nav.navigate("shopping")
+                        AppModule.INVENTORY -> nav.navigate("inventory")
+                        AppModule.CHORES -> nav.navigate("chores")
+                        AppModule.CALENDAR -> nav.navigate("calendar")
+                        AppModule.RECIPES -> nav.navigate("kitchen/0")
+                        AppModule.PACKED_MEALS -> nav.navigate("kitchen/2")
+                        AppModule.APPLIANCES -> nav.navigate("appliances")
+                        AppModule.CHAT -> nav.navigate("chat")
+                        AppModule.TRAVEL -> nav.navigate("travel")
+                        AppModule.BUDGET -> nav.navigate("budget")
+                        AppModule.HOME_BOOK -> nav.navigate("homebook/0")
+                        AppModule.KNOWLEDGE -> nav.navigate("homebook/1")
+                        AppModule.POLLS -> nav.navigate("polls")
+                        AppModule.PRICES -> nav.navigate("prices")
+                        AppModule.KIDS -> nav.navigate("kids")
+                        AppModule.FAMILY -> nav.navigate("family")
+                        AppModule.SHABBAT -> nav.navigate("shabbat")
+                        AppModule.PARCELS -> open("parcels")
+                        else -> Unit
+                    }
+                },
+            )
+        }
         NavHost(nav, startDestination = Tab.HOME.route) {
             composable(Tab.HOME.route) {
-                HomeScreen(
-                    vm, barPadding,
-                    onCreateFamily = { goItem("families") },
-                    onOpenModules = { nav.navigate("modules/$it") },
-                    onOpenCloud = { nav.navigate("cloud") },
-                    extras = buildList {
-                        val city = settings?.zmanimCity ?: "jerusalem"
-                        // 2.3: parcels waiting for pick-up, first on Today when there are any
-                        if (famId.isNotEmpty() && AppModule.PARCELS in on) add {
-                            com.rimon.smartfamily.ui.screens.ParcelsTodayCard(parcelsVm, viewer.familyId) { open("parcels") }
-                        }
-                        if (famId.isNotEmpty()) add {
-                            com.rimon.smartfamily.ui.screens.NowPanel(viewer, city, lifeVm, kitchenVm, shopVm,
-                                onQuickAdd = { quickAdd = true }, onSearch = { nav.navigate("search") }, onOpen = { open(it) })
-                        }
-                        add {
-                            val shabbat by produceState<com.rimon.smartfamily.smart.ShabbatTimes?>(null, city) {
-                                value = runCatching { lifeVm.shabbat(city) }.getOrNull()
-                            }
-                            var cityPick by remember { mutableStateOf(false) }
-                            val he = isHebrew()
-                            com.rimon.smartfamily.ui.screens.ShabbatCardAuto(settings?.homeShabbat ?: "AUTO", shabbat, System.currentTimeMillis(), emptyList(),
-                                onMode = { vm.setHomeCards(shabbat = it) },
-                                cityName = com.rimon.smartfamily.smart.Cities.byKey(city).let { if (he) it.he else it.en }, onCity = { cityPick = true })
-                            if (cityPick) com.rimon.smartfamily.ui.screens.CityPickerDialog(he, city, settings?.favCities.orEmpty().split(',').filter { it.isNotBlank() },
-                                onFav = { vm.toggleFavCity(it) }, onDismiss = { cityPick = false }, onPick = { vm.setZmanimCity(it); cityPick = false })
-                        }
-                    },
-                    onOpenModule = { m ->
-                        when (m) {
-                            AppModule.SHOPPING -> nav.navigate("shopping")
-                            AppModule.INVENTORY -> nav.navigate("inventory")
-                            AppModule.CHORES -> nav.navigate("chores")
-                            AppModule.CALENDAR -> nav.navigate("calendar")
-                            AppModule.RECIPES -> nav.navigate("kitchen/0")
-                            AppModule.PACKED_MEALS -> nav.navigate("kitchen/2")
-                            AppModule.APPLIANCES -> nav.navigate("appliances")
-                            AppModule.CHAT -> nav.navigate("chat")
-                            AppModule.TRAVEL -> nav.navigate("travel")
-                            AppModule.BUDGET -> nav.navigate("budget")
-                            AppModule.HOME_BOOK -> nav.navigate("homebook/0")
-                            AppModule.KNOWLEDGE -> nav.navigate("homebook/1")
-                            AppModule.POLLS -> nav.navigate("polls")
-                            AppModule.PRICES -> nav.navigate("prices")
-                            AppModule.KIDS -> nav.navigate("kids")
-                            AppModule.FAMILY -> nav.navigate("family")
-                            AppModule.SHABBAT -> nav.navigate("shabbat")
-                            AppModule.PARCELS -> open("parcels")
-                            else -> Unit
-                        }
-                    },
-                )
+homeContent(barPadding)
             }
             // one destination per area: they used to share "hub/{key}", so only the first area opened (2.1.0 bug)
             com.rimon.smartfamily.model.Hub.entries.forEach { hub -> composable("hub_${hub.key}") {
                 val sections = hub.visibleSections(on)
-                val toToday = { goItem(com.rimon.smartfamily.model.NavItems.TODAY) }
+                val toToday = { hubSection["home"] = "now"; goItem("home") }
                 fun select(area: String, sec: String) { hubSection[area] = sec; if (area != hub.key) goItem(area) }
                 com.rimon.smartfamily.ui.screens.HubScreen(
                     hub, sections, hubSection[hub.key], barPadding,
@@ -490,6 +502,7 @@ private fun MainNav(vm: AppViewModel) {
                 ) { sec ->
                     if (famId.isEmpty()) return@HubScreen
                     when (sec.key) {
+                        "now" -> homeContent(PaddingValues(0.dp))
                         "lists" -> ShoppingListsScreen(shopVm, viewer, onBack = toToday, onOpen = { nav.navigate("shopping/list/$it") })
                         "pantry" -> InventoryScreen(shopVm, viewer, onBack = toToday)
                         "menu", "recipes", "school" -> KitchenScreen(kitchenVm, viewer, sec.tab ?: 0, onBack = toToday,

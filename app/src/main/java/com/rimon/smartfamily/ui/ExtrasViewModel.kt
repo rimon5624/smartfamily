@@ -143,6 +143,11 @@ class ExtrasViewModel(app: Application) : AndroidViewModel(app) {
     val ratesTick = kotlinx.coroutines.flow.MutableStateFlow(0)
     fun bills(familyId: String) = c.db.recurringPayments().observeForFamily(familyId)
     fun tracks(familyId: String) = c.db.mortgageTracks().observeForFamily(familyId)
+    fun incomeSources(familyId: String) = c.db.incomeSources().observeForFamily(familyId)
+    fun toFinance(list: List<BudgetEntryEntity>) = list.filter { it.deletedAt == null }.map {
+        com.rimon.smartfamily.smart.Finance.Entry(it.amount, it.category, it.note, java.time.Instant.ofEpochMilli(it.date).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+            it.kind == "INCOME", it.monthly, it.forMonth, it.payer, it.untilMonth)
+    }
     fun plannedItems(familyId: String) = c.db.plannedExpenses().observeForFamily(familyId)
 
     fun allBudget(familyId: String) = c.db.budgetEntrys().observeForFamily(familyId)

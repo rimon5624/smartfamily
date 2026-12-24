@@ -316,7 +316,7 @@ fun NowPanel(
     val chores by remember(viewer.familyId) { life.chores(viewer.familyId) }.collectAsState(initial = emptyList())
     val events by remember(viewer.familyId) { life.events(viewer.familyId) }.collectAsState(initial = emptyList())
     val dates by remember(viewer.familyId) { life.dates(viewer.familyId) }.collectAsState(initial = emptyList())
-    val counts by remember(viewer.familyId) { shop.counts(viewer.familyId) }.collectAsState(initial = emptyList())
+    val missing by remember(viewer.familyId) { shop.missing(viewer.familyId) }.collectAsState(initial = emptyList())
     val focusDay = if (hour >= 17) today.plusDays(1) else today
     val packed by remember(viewer.familyId, focusDay) { kitchen.packed(viewer.familyId, focusDay.toString(), focusDay.toString()) }.collectAsState(initial = emptyList())
     val plan by remember(viewer.familyId, focusDay) { kitchen.plan(viewer.familyId, focusDay.toString(), focusDay.toString()) }.collectAsState(initial = emptyList())
@@ -324,7 +324,6 @@ fun NowPanel(
     val dueChores = chores.filter { it.active && it.nextDue in 1 until endToday && (it.assignee.isBlank() || it.assignee == viewer.userId) }
     val todays = remember(events) { life.expand(events, JewishDays.startMs(focusDay), JewishDays.startMs(focusDay.plusDays(1))) }
     val upcoming = remember(dates) { dates.mapNotNull { life.nextOccurrence(it) }.filter { it.daysAway in 0..7 }.sortedBy { it.daysAway } }
-    val openItems = counts.sumOf { it.open }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,7 +340,8 @@ fun NowPanel(
         plan.firstOrNull()?.let { lines += stringResource(if (focusDay == today) R.string.now_cook_today else R.string.now_cook_tomorrow, plan.joinToString(", ") { it.title }) to "kitchen/1" }
         if (dueChores.isNotEmpty()) lines += stringResource(R.string.now_chores, dueChores.size, dueChores.take(3).joinToString(", ") { it.title }) to "chores"
         todays.take(3).forEach { o -> lines += ("📅 " + (if (o.event.allDay) "" else String.format("%tR ", o.start)) + o.event.title) to "calendar" }
-        if (openItems > 0 && (hour >= 16 || today.dayOfWeek == java.time.DayOfWeek.THURSDAY || today.dayOfWeek == java.time.DayOfWeek.FRIDAY)) lines += stringResource(R.string.now_shopping, openItems) to "shopping"
+        // 3.0: what is missing, by name, at any hour
+        if (missing.isNotEmpty()) lines += stringResource(R.string.now_missing, missing.take(4).joinToString(", ") + if (missing.size > 4) " +${missing.size - 4}" else "") to "shopping"
         upcoming.take(3).forEach { o -> lines += ("🎂 " + o.date.title + " · " + (if (o.daysAway == 0) stringResource(R.string.cal_today) else stringResource(R.string.date_in_days, o.daysAway))) to "calendar" }
         if (lines.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {

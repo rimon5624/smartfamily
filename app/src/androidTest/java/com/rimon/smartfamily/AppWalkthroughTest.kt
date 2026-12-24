@@ -79,7 +79,7 @@ class AppWalkthroughTest {
     @Test fun everyAreaAndSectionOpens() {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.waitUntil(15_000) { has("area_home") } // 2.2: the app opens on the first bar tab ("Home")
-            openItem("today"); compose.waitUntil(8_000) { has("screen_today") }
+            compose.waitUntil(8_000) { has("screen_now") }
             shot("today")
             for (hub in Hub.entries) {
                 openItem(hub.key)
@@ -107,8 +107,8 @@ class AppWalkthroughTest {
             compose.onNodeWithTag("more_families").performClick(); shot("families")
             compose.onNodeWithTag("nav_more").performClick()
             compose.onNodeWithTag("more_settings").performClick(); shot("settings")
-            openItem("today")
-            compose.waitUntil(5_000) { has("screen_today") }
+            openItem("home")
+            compose.waitUntil(5_000) { has("screen_now") }
 
             // Settings → Features (by area)
             val c = (target.applicationContext as SmartFamilyApp).container

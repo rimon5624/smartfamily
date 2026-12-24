@@ -194,6 +194,7 @@ object Finance {
         val variable = if (habit <= 0) pace else maxOf(sofar, w * pace + (1 - w) * habit)
         return variable + fixed + maxOf(lumpNow + fixedStillToCome, lumpHabit) + plannedThisMonth
     }
+    fun onceAMonth(category: String) = mainCat(category) in ONCE_A_MONTH
     /** Expenses that come in one or two payments a month, not day by day. */
     private val ONCE_A_MONTH = setOf("housing", "bills", "insurance", "phone", "subscriptions")
 

@@ -43,6 +43,7 @@ enum class Hub(val key: String, @StringRes val title: Int, @StringRes val short:
         HubSection("shared", R.string.sec_shared_costs, setOf(AppModule.BUDGET), tab = 3, group = R.string.grp_plan),
     )),
     HOME("home", R.string.hub_home, R.string.nav_home_area, listOf(
+        HubSection("now", R.string.sec_now, emptySet()),   // 3.0: "what now" — always there
         HubSection("appliances", R.string.sec_appliances, setOf(AppModule.APPLIANCES)),
         HubSection("parcels", R.string.sec_parcels, setOf(AppModule.PARCELS)),
         HubSection("documents", R.string.sec_documents, setOf(AppModule.HOME_BOOK), tab = 0),
@@ -59,7 +60,7 @@ enum class Hub(val key: String, @StringRes val title: Int, @StringRes val short:
         HubSection("growth", R.string.sec_growth, setOf(AppModule.KIDS), tab = 1),
     ), extras = listOf(AppModule.CHAT, AppModule.POLLS));
 
-    fun visibleSections(on: Set<AppModule>) = sections.filter { s -> s.modules.any { it in on } }
+    fun visibleSections(on: Set<AppModule>) = sections.filter { s -> s.modules.isEmpty() || s.modules.any { it in on } }
 
     /** The switchable features of this area: each module once, named after the sections it opens here. */
     val features: List<AppModule> get() = (sections.flatMap { it.modules } + extras).distinct()
@@ -89,6 +90,7 @@ object NavItems {
         "calendar" -> "calendar" to "calendar"; "shabbat" -> "calendar" to "shabbat"; "travel" -> "calendar" to "trips"
         "chores" -> "tasks" to "chores"; "kids" -> "tasks" to "routines"
         "budget" -> "money" to "budget"; "finance" -> "money" to route.substringAfter('/', "analysis"); "money" -> "money" to when (route.substringAfter('/', "0")) { "1" -> "pocket"; "2" -> "goals"; "3" -> "shared"; else -> "bills" }
+        "today" -> "home" to "now"
         "appliances" -> "home" to "appliances"; "parcels" -> "home" to "parcels"; "homebook" -> "home" to (if (route.endsWith("/1")) "knowledge" else "documents")
         "homex" -> "home" to when (route.substringAfter('/', "0")) { "1" -> "meters"; "2" -> "kits"; "3" -> "secrets"; else -> "repairs" }
         "family" -> if (route == "family") "family" to "tree" else null  // "family/{id}" is a family's settings page

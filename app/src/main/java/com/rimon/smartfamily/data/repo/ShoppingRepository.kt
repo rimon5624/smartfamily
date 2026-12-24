@@ -27,6 +27,7 @@ class ShoppingRepository(
 
     fun observeLists(familyId: String, templates: Boolean = false) = db.lists().observe(familyId, templates)
     fun observeList(id: String) = db.lists().observeOne(id)
+    fun observeMissing(familyId: String) = db.listItems().observeMissing(familyId)
     fun observeCounts(familyId: String) = db.listItems().observeCounts(familyId)
     fun observeItems(listId: String) = db.listItems().observeForList(listId)
     fun observeFrequent(familyId: String) = db.purchases().observeFrequent(familyId)

@@ -178,4 +178,23 @@ object ToCome {
         return out.sortedBy { it.date ?: end }
     }
     fun sum(l: List<Item>) = l.sumOf { it.amount ?: 0.0 }
+
+    /** 3.0: what leaves the account in the coming week — also when the week crosses into the next month. */
+    fun week(entries: List<BudgetEntryEntity>, bills: List<RecurringPaymentEntity>, tracks: List<MortgageTrackEntity>, today: LocalDate, prime: Double?, cpi: Double?, mortgageTitle: String): List<Item> {
+        val until = today.plusDays(7)
+        val now = of(entries, bills, tracks, emptyList(), today, prime, cpi, mortgageTitle).filter { it.date == null || !it.date.isAfter(until) }
+        if (YearMonth.from(until) == YearMonth.from(today)) return now
+        val next = YearMonth.from(until)
+        val live = tracks.filter { it.deletedAt == null }
+        val out = now.toMutableList()
+        if (live.isNotEmpty()) {
+            val date = Mortgage.payDate(live, next); val pay = Mortgage.paymentIn(live, next, prime, cpi)
+            if (!date.isAfter(until) && (pay == null || pay > 0)) out += Item(mortgageTitle, date, pay, "MORTGAGE")
+        }
+        bills.filter { it.deletedAt == null && it.active && it.amount > 0 && (live.isEmpty() || !Mortgage.isBill(it, mortgageTitle)) }.forEach { b ->
+            val d = runCatching { LocalDate.parse(b.nextDate) }.getOrNull() ?: return@forEach
+            if (YearMonth.from(d) == next && !d.isAfter(until) && entries.none { Bills.looksPaid(it, b, b.amount, d.minusDays(7), today) }) out += Item(b.title, d, b.amount, "BILL")
+        }
+        return out.sortedBy { it.date }
+    }
 }

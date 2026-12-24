@@ -31,7 +31,8 @@ class AppContainer(context: Context) {
     val settings = SettingsStore(appContext)
     val db: AppDatabase = AppDatabase.open(appContext, crypto.databasePassphrase())
     val api = SupabaseApi(crypto) { settings.current().let { it.supabaseUrl to it.supabaseAnonKey } }
-    val sync = SyncEngine(db, api, settings)
+    val rejected = com.rimon.smartfamily.sync.Rejected(crypto, db)
+    val sync = SyncEngine(db, api, settings, rejected)
     val families = FamilyRepository(db, settings) { SyncScheduler.requestSoon(appContext) }
     val backup = BackupManager(appContext, db, crypto) { chatCrypto }
     val shopping = ShoppingRepository(db) { SyncScheduler.requestSoon(appContext) }

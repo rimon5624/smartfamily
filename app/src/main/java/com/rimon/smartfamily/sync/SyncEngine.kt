@@ -45,6 +45,9 @@ internal class TableSync<T>(
     private val listSer = ListSerializer(serializer)
     /** Runs a check-and-write as one step in the database (set by the engine). */
     var atomic: suspend (suspend () -> Unit) -> Unit = { it() }
+    /** 3.0: a row the server refused (table, key column, key, the row, the reason), and rows that arrived. */
+    var onRejected: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> }
+    var onArrived: (String, List<String>) -> Unit = { _, _ -> }
 
     /** 2.9: only rows that are still exactly as they were sent are "clean"; one that was changed meanwhile is sent again next time. */
     private suspend fun sent(rows: List<T>) = atomic {
@@ -64,16 +67,20 @@ internal class TableSync<T>(
             rows.chunked(200).forEach { chunk ->
                 api.upsert(table, api.json.encodeToString(listSer, chunk), onConflict)
                 sent(chunk)
+                onArrived(table, chunk.map(keyOf))
             }
         } catch (e: SupabaseException) {
             if (!e.isRejection) throw e
             // A row was refused (usually row-level security): push one by one and let the
             // server copy win for refused rows, so one bad row never blocks the rest.
             dirty().forEach { row ->
+                val json = api.json.encodeToString(listSer, listOf(row))
                 try {
-                    api.upsert(table, api.json.encodeToString(listSer, listOf(row)), onConflict)
+                    api.upsert(table, json, onConflict)
+                    onArrived(table, listOf(keyOf(row)))
                 } catch (single: SupabaseException) {
                     if (!single.isRejection) throw single
+                    onRejected(table, onConflict, keyOf(row), json, single.message.orEmpty())
                 }
                 sent(listOf(row))
             }
@@ -108,6 +115,7 @@ class SyncEngine(
     private val db: AppDatabase,
     private val api: SupabaseApi,
     private val settings: SettingsStore,
+    val rejected: Rejected? = null,
 ) {
     /** Work to do after every full pull (set by the app container: chat membership and keys). */
     var afterPull: (suspend (String) -> Unit)? = null
@@ -164,7 +172,12 @@ class SyncEngine(
         ),
     )
 
-    init { tables.forEach { it.atomic = { block -> db.withTransaction { block() } } } }
+    init {
+        tables.forEach { t ->
+            t.atomic = { block -> db.withTransaction { block() } }
+            rejected?.let { r -> t.onRejected = r::add; t.onArrived = r::arrived }
+        }
+    }
 
     val tableNames: List<String> get() = tables.map { it.table }
 
