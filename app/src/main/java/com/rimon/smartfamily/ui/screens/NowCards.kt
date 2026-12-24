@@ -127,21 +127,21 @@ fun RejectedCard() {
     if (rows.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Card(onClick = { open = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth().testTag("now_rejected")) {
-        Text("⚠️ " + stringResource(R.string.rj_title, rows.size), Modifier.padding(14.dp), style = MaterialTheme.typography.titleSmall)
+        Text("⚠️ " + stringResource(R.string.ns_title, rows.size), Modifier.padding(14.dp), style = MaterialTheme.typography.titleSmall)
     }
     if (open) AlertDialog(
         onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.rj_dialog)) },
+        title = { Text(stringResource(R.string.ns_dialog)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.rj_body), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ns_body), style = MaterialTheme.typography.bodySmall)
                 rows.forEach { r ->
                     HorizontalDivider()
                     Text(stringResource(Rejected.LABELS[r.table] ?: R.string.app_name) + if (r.title.isNotBlank()) " · " + r.title else "", fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(if (r.error.contains("row-level security", true)) R.string.rj_why_permission else R.string.rj_why_data), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(if (r.error.contains("row-level security", true)) R.string.ns_why_permission else R.string.ns_why_data), style = MaterialTheme.typography.bodySmall)
                     Row {
-                        TextButton(onClick = { k.rejected.retry(r); SyncScheduler.requestSoon(ctx) }) { Text(stringResource(R.string.rj_retry)) }
-                        TextButton(onClick = { k.rejected.dismiss(r) }) { Text(stringResource(R.string.rj_dismiss)) }
+                        TextButton(onClick = { k.rejected.retry(r); SyncScheduler.requestSoon(ctx) }) { Text(stringResource(R.string.ns_retry)) }
+                        TextButton(onClick = { k.rejected.dismiss(r) }) { Text(stringResource(R.string.ns_dismiss)) }
                     }
                 }
             }

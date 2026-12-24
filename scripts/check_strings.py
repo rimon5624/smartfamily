@@ -23,6 +23,8 @@ for k in set(en) & set(he):
     a, b = sorted(ph.findall(en[k])), sorted(ph.findall(he[k]))
     if a != b: bad.append(f"placeholders differ in {k[1]}: {a} vs {b}")
 for name, raw in (("English", en_raw), ("Hebrew", he_raw)):
+    names = re.findall(r'<string(?:-array)? name="([^"]+)"', raw)
+    for n in sorted({n for n in names if names.count(n) > 1}): bad.append(f"{name}: {n} appears twice")
     for m in re.finditer(r'<string name="([^"]+)"[^>]*>(.*?)</string>', raw, re.S):
         body = m.group(2)
         if re.search(r"(?<!\\)'", body): bad.append(f"{name}: unescaped apostrophe in {m.group(1)}")

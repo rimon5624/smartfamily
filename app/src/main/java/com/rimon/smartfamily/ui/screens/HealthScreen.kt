@@ -142,7 +142,7 @@ fun HealthScreen(isAdmin: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit)
             },
             HealthRow(stringResource(R.string.hl_pending), if (pending <= 0) stringResource(R.string.hl_pending_none) else stringResource(R.string.hl_pending_n, pending),
                 if (pending < 0) null else pending == 0 || System.currentTimeMillis() - s.lastSyncAt < 120_000L),
-            HealthRow(stringResource(R.string.rj_dialog), k.rejected.rows.value.size.let { if (it == 0) stringResource(R.string.rj_none) else stringResource(R.string.rj_title, it) },
+            HealthRow(stringResource(R.string.ns_dialog), k.rejected.rows.value.size.let { if (it == 0) stringResource(R.string.ns_none) else stringResource(R.string.ns_title, it) },
                 k.rejected.rows.value.isEmpty(), if (k.rejected.rows.value.isEmpty()) null else stringResource(R.string.hl_open)) { onOpen("today") },
             HealthRow(stringResource(R.string.hl_live), if (k.realtime.connectedSince > 0) stringResource(R.string.hl_live_on, Health.agoText(context, k.realtime.connectedSince)) else stringResource(R.string.hl_live_off),
                 if (!signedIn) null else k.realtime.connectedSince > 0),
