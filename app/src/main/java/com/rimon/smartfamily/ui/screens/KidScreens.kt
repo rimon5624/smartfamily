@@ -267,8 +267,6 @@ fun KidTasksScreen(vm: HomeLifeViewModel, viewer: Viewer, onLook: () -> Unit) {
                 }
                 if (now.isEmpty() && help.isEmpty()) item(span = whole) { KidEmpty("🎉", stringResource(R.string.kd_tasks_free)) }
                 items(now, key = { it.id }) { row(it) }
-                if (help.isNotEmpty()) item(span = whole) { Text(stringResource(R.string.kd_can_help), style = MaterialTheme.typography.titleLarge) }
-                items(help, key = { it.id }) { row(it) }
                 if (mineDone.isNotEmpty()) item(span = whole) { Text(stringResource(R.string.kd_done_today), style = MaterialTheme.typography.titleLarge) }
                 items(mineDone, key = { "d" + it.id }) { d ->
                     KidCard {
@@ -278,6 +276,8 @@ fun KidTasksScreen(vm: HomeLifeViewModel, viewer: Viewer, onLook: () -> Unit) {
                         }
                     }
                 }
+                if (help.isNotEmpty()) item(span = whole) { Text(stringResource(R.string.kd_can_help), style = MaterialTheme.typography.titleLarge) }
+                items(help, key = { it.id }) { row(it) }
                 if (later.isNotEmpty()) item(span = whole) { Text(stringResource(R.string.kd_later), style = MaterialTheme.typography.titleLarge) }
                 items(later, key = { "l" + it.id }) { ch ->
                     KidCard { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
