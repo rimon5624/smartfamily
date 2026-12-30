@@ -136,10 +136,10 @@ fun HubScreen(
 /** "More": everything that did not fit in the bar, plus families and settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MoreSheet(items: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun MoreSheet(items: List<String>, tail: List<String> = listOf("families", "settings"), onPick: (String) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            (items + listOf("families", "settings")).forEach { item ->
+            (items + tail).forEach { item ->
                 Row(Modifier.fillMaxWidth().testTag("more_$item").clickable { onPick(item) }.padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(navIcon(item), null)
                     Spacer(Modifier.size(16.dp))

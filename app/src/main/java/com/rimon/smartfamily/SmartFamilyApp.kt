@@ -49,6 +49,22 @@ class AppContainer(context: Context) {
     val chat = ChatRepository(db, chatCrypto, api) { SyncScheduler.requestSoon(appContext) }
     init { sync.afterPull = { me -> chat.maintain(me); runCatching { com.rimon.smartfamily.sync.Push.register(appContext) }; runCatching { gemini.warm() }; runCatching { com.rimon.smartfamily.parcels.ParcelNearby.refresh(appContext) }; runCatching { com.rimon.smartfamily.CrashLog.upload(appContext, api) } } }
     val realtime = com.rimon.smartfamily.sync.Realtime(api)
+
+    /** 3.2: this child's device was disconnected by the parents: the family's information leaves it, and it waits for a new code. */
+    suspend fun forgetFamily() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        realtime.stop()
+        api.dropSession()
+        settings.forgetAccount()
+        db.clearAllTables()
+        chat.forget(); chatCrypto.newIdentity()
+        listOf("sf_push", "sf_chat", "sf_transcripts", "sf_starred").forEach { appContext.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().apply() }
+        java.io.File(appContext.cacheDir, "chat").deleteRecursively()
+        runCatching { androidx.core.app.NotificationManagerCompat.from(appContext).cancelAll() }
+        runCatching { com.rimon.smartfamily.widget.Widgets.refresh(appContext) }
+        runCatching { com.rimon.smartfamily.smart.Reminders.reschedule(appContext) }
+        Unit
+    }
+    init { sync.onDisconnected = { forgetFamily() } }
     val gemini = GeminiClient(crypto, { settings.current().let { it.geminiModel to it.privacyMode } }, familyKey = {
         runCatching { db.homeEntrys().byKind(settings.current().activeFamilyId, "AI_KEY")?.body?.let { chat.decryptNote(it) } }.getOrNull()?.trim()?.ifBlank { null }
     })
@@ -80,7 +96,7 @@ class SmartFamilyApp : Application() {
         })
         scope.launch {
             // 3.1: only what changed is fetched; the chat tables always together (keys before messages)
-            val chat = setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads", "parcels")
+            val chat = setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads", "parcels", "user_keys")
             val waiting = java.util.Collections.synchronizedSet(HashSet<String>())
             container.realtime.changes.onEach { waiting += it }.debounce(250).collect {
                 val t = synchronized(waiting) { waiting.toSet().also { waiting.clear() } }

@@ -2,6 +2,7 @@ package com.rimon.smartfamily.sync
 
 import com.rimon.smartfamily.security.KeystoreCrypto
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,7 +17,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class SupabaseException(val code: Int, message: String) : IOException(message) {
+class SupabaseException(val code: Int, message: String, /** 3.2: the server's own short name of the problem, such as "email_not_confirmed". */ val reason: String = "") : IOException(message) {
     /**
      * The server refused this particular row for good (row-level security or bad data). Anything else —
      * missing table, missing permission, foreign key not there yet, auth — is a sync error: the rows stay
@@ -29,6 +30,20 @@ class SupabaseException(val code: Int, message: String) : IOException(message) {
 
 @Serializable
 data class AuthUser(val id: String, val email: String? = null)
+
+/** 3.2: what a parent's one-time code gives a child's tablet. */
+@Serializable
+data class ChildLink(val session: Session, @SerialName("family_id") val familyId: String, @SerialName("member_id") val memberId: String, val name: String = "")
+
+/** 3.2: where I stand in a family: PENDING, ACTIVE or GONE; [Access.live] is false after the parents disconnected this device. */
+@Serializable
+data class FamilyState(@SerialName("family_id") val familyId: String, @SerialName("member_id") val memberId: String = "", val role: String = "", val state: String = "", val family: String = "")
+@Serializable
+data class Access(val live: Boolean = true, val families: List<FamilyState> = emptyList())
+@Serializable
+data class ChildDevice(@SerialName("member_id") val memberId: String, val managed: Boolean = true, val devices: Int = 0, @SerialName("last_seen") val lastSeen: Long? = null)
+@Serializable
+data class DeviceCode(val code: String = "", @SerialName("expires_at") val expiresAt: Long = 0, val error: String = "")
 
 @Serializable
 data class Session(
@@ -83,6 +98,34 @@ open class SupabaseApi(
         return s
     }
 
+    /** 3.2: the address already has an account (the server hides it: it answers with a user without identities). */
+    suspend fun signUpState(email: String, password: String): Pair<Session?, Boolean> {
+        val text = call("POST", "/auth/v1/signup", buildJsonObject { put("email", email); put("password", password) }.toString(), auth = false)
+        val s = runCatching { json.decodeFromString<Session>(text) }.getOrNull()
+        if (s != null) saveSession(s)
+        val known = s == null && runCatching { ((json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)["identities"] as? kotlinx.serialization.json.JsonArray)?.isEmpty() }.getOrNull() == true
+        return s to known
+    }
+
+    suspend fun resendConfirmation(email: String) {
+        call("POST", "/auth/v1/resend", buildJsonObject { put("type", "signup"); put("email", email) }.toString(), auth = false)
+    }
+
+    /** 3.2: connects this device to a child's profile with the parents' one-time code. */
+    suspend fun linkChildDevice(code: String): ChildLink {
+        val text = call("POST", "/functions/v1/child-link", buildJsonObject { put("code", code) }.toString(), auth = false)
+        return json.decodeFromString<ChildLink>(text).also { saveSession(it.session) }
+    }
+
+    suspend fun myAccess(): Access = json.decodeFromString(rpc("my_access", buildJsonObject { }))
+    suspend fun childDevices(family: String): List<ChildDevice> = json.decodeFromString(rpc("child_devices", buildJsonObject { put("p_family", family) }))
+    suspend fun deviceCode(member: String): DeviceCode = json.decodeFromString(rpc("create_device_code", buildJsonObject { put("p_member", member) }))
+    suspend fun disconnectChild(member: String): Boolean = rpc("disconnect_child", buildJsonObject { put("p_member", member) }).trim() == "true"
+    suspend fun setMyLook(color: String, avatar: String): Boolean = rpc("set_my_look", buildJsonObject { put("p_color", color); put("p_avatar", avatar) }).trim() == "true"
+
+    /** Forgets the session on this device only. */
+    fun dropSession() = saveSession(null)
+
     suspend fun signIn(email: String, password: String): Session {
         val body = buildJsonObject { put("email", email); put("password", password) }
         val text = call("POST", "/auth/v1/token?grant_type=password", body.toString(), auth = false)
@@ -100,7 +143,9 @@ open class SupabaseApi(
     suspend fun realtimeCredentials(): Triple<String, String, String> { val (u, k) = config(); return Triple(u, k, accessToken()) }
     val socketClient: OkHttpClient get() = http
 
-    private suspend fun accessToken(): String {
+    private val tokenLock = kotlinx.coroutines.sync.Mutex()
+    private suspend fun accessToken(): String = tokenLock.withLock { validToken() }
+    private suspend fun validToken(): String {
         val s = session() ?: throw SupabaseException(401, "Not signed in")
         if (System.currentTimeMillis() < s.expiresAt - 60_000) return s.accessToken
         val body = buildJsonObject { put("refresh_token", s.refreshToken) }
@@ -169,6 +214,11 @@ open class SupabaseApi(
         auth: Boolean = true,
         extraHeaders: Map<String, String> = emptyMap(),
     ): String = withContext(Dispatchers.IO) {
+        testServer?.let { t ->
+            val (code, text) = t(method, path, body)
+            if (code !in 200..299) throw SupabaseException(code, errorMessage(text, code), reasonOf(text))
+            return@withContext text
+        }
         val (url, anonKey) = config()
         if (url.isBlank() || anonKey.isBlank()) throw SupabaseException(0, "Supabase is not connected")
         if (!url.startsWith("https://")) throw SupabaseException(0, "The Supabase URL must start with https://")
@@ -189,10 +239,18 @@ open class SupabaseApi(
         }
         http.newCall(builder.build()).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw SupabaseException(resp.code, errorMessage(text, resp.code))
+            if (!resp.isSuccessful) throw SupabaseException(resp.code, errorMessage(text, resp.code), reasonOf(text))
             text
         }
     }
+
+    /** Only the emulator tests set this: the server's answers (status, body) without a network. */
+    @androidx.annotation.VisibleForTesting var testServer: ((method: String, path: String, body: String?) -> Pair<Int, String>)? = null
+
+    private fun reasonOf(text: String): String = runCatching {
+        val o = json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+        listOf("error_code", "error").firstNotNullOfOrNull { k -> (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content }.orEmpty()
+    }.getOrDefault("")
 
     private fun errorMessage(text: String, code: Int): String = runCatching {
         val obj = json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject

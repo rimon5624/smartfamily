@@ -437,6 +437,16 @@ TABLES = [
         ("active", "Boolean", "true"),
         ("createdBy", "String", None),
     ], indices=[]),
+    # ---------- 3.2: what each child sees and how (id = the child's family_members id) ----------
+    dict(name="kid_profiles", entity="KidProfileEntity", version=15, policy="admins", fields=[
+        ("view", "String", '"KID"'),             # KID (children's screens) or REGULAR
+        ("age", "String", '"SMALL"'),            # SMALL (pictures, reading aloud) or BIG
+        ("modules", "String", '"chat,chores,kids,calendar,shopping"'),  # what is open; the server enforces it
+        ("navOrder", "String", '"chat,tasks,routine,calendar,shopping"'),
+        ("firstScreen", "String", '"chat"'),
+        ("color", "String", '"purple"'),         # chosen by the child (set_my_look)
+        ("avatar", "String", '"star"'),
+    ], indices=[]),
 ]
 
 # What another family can be given access to (0.9). table -> (module key or SQL expression, item column or None).

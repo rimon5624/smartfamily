@@ -184,7 +184,7 @@ fun FamiliesScreen(vm: AppViewModel, padding: PaddingValues, onOpen: (String) ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, onOpenModules: (String) -> Unit, onOpenSharing: (String) -> Unit = {}, onOpenAudit: (String) -> Unit = {}) {
+fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, onOpenModules: (String) -> Unit, onOpenSharing: (String) -> Unit = {}, onOpenAudit: (String) -> Unit = {}, onKid: (String) -> Unit = {}) {
     val family by remember(familyId) { vm.family(familyId) }.collectAsState(initial = null)
     val members by remember(familyId) { vm.members(familyId) }.collectAsState(initial = emptyList())
     val invites by remember(familyId) { vm.invites(familyId) }.collectAsState(initial = emptyList())
@@ -197,6 +197,8 @@ fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, o
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var addingChild by remember { mutableStateOf(false) }
+    var inviting by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(familyId, members.size, canManage) { if (canManage) vm.loadChildDevices(familyId) }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val f = family
@@ -256,6 +258,7 @@ fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, o
             item { SectionTitle(stringResource(R.string.family_members)) }
             items(members, key = { it.id }) { m ->
                 MemberRow(m, isMe = m.userId == uid, canManage = canManage, vm = vm)
+                if (canManage && m.role == Role.CHILD.name && m.status == "ACTIVE") ChildActions(m, vm) { onKid(m.id) }
             }
             if (canManage) {
                 item {
@@ -274,7 +277,7 @@ fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, o
                     if (invites.isEmpty()) {
                         item { Text(stringResource(R.string.family_no_invites), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    items(invites, key = { it.code }) { inv ->
+                    items(invites.filter { it.expiresAt > System.currentTimeMillis() }, key = { it.code }) { inv ->
                         InviteRow(
                             inv,
                             onCopy = { clipboard.setText(AnnotatedString(inv.code)) },
@@ -284,7 +287,7 @@ fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, o
                     }
                     item {
                         Button(
-                            onClick = { vm.createInvite(familyId) { shareInvite(context, f?.name.orEmpty(), it) } },
+                            onClick = { inviting = true },
                             modifier = Modifier.padding(top = 8.dp),
                         ) {
                             Icon(Icons.Outlined.GroupAdd, null)
@@ -306,13 +309,30 @@ fun FamilyDetailScreen(vm: AppViewModel, familyId: String, onBack: () -> Unit, o
             onConfirm = { vm.renameFamily(familyId, it); renaming = false },
         )
     }
+    // 3.2: whom the invitation is for; a child needs no invitation and no email
+    if (inviting) {
+        var role by remember { mutableStateOf(Role.MEMBER) }
+        AlertDialog(onDismissRequest = { inviting = false }, title = { Text(stringResource(R.string.family_invite_new)) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    ChoiceIn(stringResource(R.string.kp_invite_who), listOf(Role.ADMIN, Role.MEMBER, Role.CHILD, Role.GUEST).map { it.name to stringResource(if (it == Role.ADMIN) R.string.kp_role_parent else it.title) }, role.name) { role = Role.parse(it) }
+                    Text(stringResource(when (role) { Role.ADMIN -> R.string.kp_role_parent_sub; Role.CHILD -> R.string.kp_role_child_sub; Role.GUEST -> R.string.kp_role_guest_sub; else -> R.string.kp_role_member_sub }), style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inviting = false; if (role == Role.CHILD) addingChild = true else vm.createInvite(familyId, role) { shareInvite(context, f?.name.orEmpty(), it) } }) {
+                    Text(stringResource(if (role == Role.CHILD) R.string.family_add_child else R.string.kp_invite_make))
+                }
+            },
+            dismissButton = { TextButton(onClick = { inviting = false }) { Text(stringResource(R.string.cancel)) } })
+    }
     if (addingChild) {
         TextInputDialog(
             title = stringResource(R.string.family_add_child),
             label = stringResource(R.string.family_child_name),
             initial = "",
             onDismiss = { addingChild = false },
-            onConfirm = { vm.addChild(familyId, it); addingChild = false },
+            onConfirm = { vm.addChild(familyId, it) { id -> onKid(id) }; addingChild = false },
         )
     }
     if (deleting && f != null) {

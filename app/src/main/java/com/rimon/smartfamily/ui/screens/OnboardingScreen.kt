@@ -5,8 +5,9 @@ package com.rimon.smartfamily.ui.screens
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.launch
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,16 +65,28 @@ private const val STEPS = 4
 
 @Composable
 fun OnboardingScreen(vm: AppViewModel) {
-    // Steps: 0 language · 1 name · 2 new family or join · then 3/4 = family name + areas, or 3 = join.
+    // Steps: 0 language · 1 a new family, joining, or a child's device · 2 name · then 3/4 = family name + areas, or 3 = join.
+    // A child's device (3.2) goes straight to the parent's code: no name, no email.
     var step by rememberSaveable { mutableIntStateOf(0) }
     var joining by rememberSaveable { mutableStateOf(false) }
+    var child by rememberSaveable { mutableStateOf(false) }
+    val saved by vm.settings.collectAsStateWithLifecycle()
+    // continue a joining that was already started when the app was closed
+    var looked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(saved != null) {
+        val st = saved ?: return@LaunchedEffect
+        if (looked) return@LaunchedEffect
+        looked = true
+        if (st.childDevice && vm.isSignedIn) { child = true; step = 2 }
+        else if (st.pendingEmail.isNotBlank()) { joining = true; step = 3 }
+    }
     var name by rememberSaveable { mutableStateOf("") }
     val defaultFamily = stringResource(R.string.onb_family_default)
     var familyName by rememberSaveable { mutableStateOf("") }
     // areas chosen at the start (2.1.2: by area, with the same names the app uses)
     var areasCsv by rememberSaveable { mutableStateOf("food,calendar,tasks,family") }
     val areas = areasCsv.split(',').filter { it.isNotBlank() }.toSet()
-    val total = if (joining) 4 else 5
+    val total = if (child) 3 else if (joining) 4 else 5
 
     Column(
         Modifier
@@ -105,18 +118,20 @@ fun OnboardingScreen(vm: AppViewModel) {
         ) { s ->
             when {
                 s == 0 -> LanguageStep(onPick = { vm.chooseLanguage(it); step = 1 })
-                s == 1 -> TextStep(
+                child && s == 2 -> JoinPanel(true, "")
+                s == 2 -> TextStep(
                     title = stringResource(R.string.onb_name_title),
                     body = null,
                     hint = stringResource(R.string.onb_name_hint),
                     value = name,
                     onValue = { name = it },
                 )
-                s == 2 -> ChoiceStep(
-                    onNew = { joining = false; if (familyName.isEmpty()) familyName = defaultFamily; step = 3 },
-                    onJoin = { joining = true; step = 3 },
+                s == 1 -> ChoiceStep(
+                    onNew = { child = false; joining = false; if (familyName.isEmpty()) familyName = defaultFamily; step = 2 },
+                    onJoin = { child = false; joining = true; step = 2 },
+                    onChild = { child = true; joining = false; step = 2 },
                 )
-                joining -> JoinStep(vm, name)
+                joining -> JoinPanel(false, name)
                 s == 3 -> TextStep(
                     title = stringResource(R.string.onb_family_title),
                     body = stringResource(R.string.onb_family_body),
@@ -132,9 +147,9 @@ fun OnboardingScreen(vm: AppViewModel) {
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { step-- }) { Text(stringResource(R.string.back)) }
                 // the choice step and the join step have their own buttons
-                if (step != 2 && !(joining && step == 3)) {
+                if (step != 1 && !(joining && step == 3) && !child) {
                     val canGo = when (step) {
-                        1 -> name.isNotBlank()
+                        2 -> name.isNotBlank()
                         3 -> familyName.isNotBlank()
                         else -> true
                     }
@@ -157,13 +172,19 @@ fun OnboardingScreen(vm: AppViewModel) {
 
 /** New family, or join the family someone already created (the usual case for the second parent). */
 @Composable
-private fun ChoiceStep(onNew: () -> Unit, onJoin: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun ChoiceStep(onNew: () -> Unit, onJoin: () -> Unit, onChild: () -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.onb_choice_title), style = MaterialTheme.typography.headlineMedium)
         Card(onClick = onJoin, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Text(stringResource(R.string.onb_join_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.onb_join_body), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Card(onClick = onChild, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.testTag("onb_child")) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Text(stringResource(R.string.onb_child_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.onb_child_body), style = MaterialTheme.typography.bodyMedium)
             }
         }
         Card(onClick = onNew, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -173,60 +194,6 @@ private fun ChoiceStep(onNew: () -> Unit, onJoin: () -> Unit) {
             }
         }
     }
-}
-
-/** Join: sign in (same account on all your phones, or a new one), then the invite code or its QR. */
-@Composable
-private fun JoinStep(vm: AppViewModel, name: String) {
-    val signedIn = vm.isSignedIn
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var refresh by remember { mutableIntStateOf(0) }
-    val nowSignedIn = remember(refresh, busy) { vm.isSignedIn }
-    androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text(stringResource(R.string.onb_join_title), style = MaterialTheme.typography.headlineMedium) }
-        if (!(signedIn || nowSignedIn)) {
-            item { Text(stringResource(R.string.onb_join_account), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item {
-                androidx.compose.material3.OutlinedTextField(email, { email = it }, label = { Text(stringResource(R.string.cloud_email)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            item {
-                androidx.compose.material3.OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.cloud_password)) }, singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            }
-            item {
-                val ready = email.contains('@') && password.length >= 6 && !busy
-                val weak = com.rimon.smartfamily.security.PasswordRules.problem(password, email)
-                if (password.isNotEmpty() && weak != null) Text(stringResource(weak) + " " + stringResource(R.string.pw_for_new), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = ready, onClick = { vm.setDisplayName(name); vm.signIn(email, password); refresh++ }) { Text(stringResource(R.string.cloud_sign_in)) }
-                    androidx.compose.material3.OutlinedButton(enabled = ready && weak == null, onClick = { vm.setDisplayName(name); vm.signUp(email, password); refresh++ }) { Text(stringResource(R.string.cloud_sign_up)) }
-                }
-            }
-        } else {
-            item { Text(stringResource(R.string.onb_join_code), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item {
-                androidx.compose.material3.OutlinedTextField(code, { code = it.uppercase().trim() }, label = { Text(stringResource(R.string.join_code_hint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            item {
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = code.length >= 4 && !busy, onClick = { vm.joinFromOnboarding(name, code) }) { Text(stringResource(R.string.join_send)) }
-                    androidx.compose.material3.OutlinedButton(onClick = {
-                        scope.launch {
-                            val raw = runCatching { com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan().await().rawValue }.getOrNull()
-                            raw?.removePrefix("smartfamily:join:")?.trim()?.takeIf { it.isNotBlank() }?.let { code = it; vm.joinFromOnboarding(name, it) }
-                        }
-                    }) { Text(stringResource(R.string.join_scan)) }
-                }
-            }
-        }
-        item { Text(stringResource(R.string.onb_join_after), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-    LaunchedEffect(busy) { if (!busy) refresh++ }
 }
 
 /** The areas to start with; everything can be changed later in Settings → Features. */

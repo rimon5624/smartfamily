@@ -44,6 +44,9 @@ class ChatCrypto(private val store: KeystoreCrypto) {
 
     fun publicKeyset(): String = TinkJsonProtoKeysetFormat.serializeKeysetWithoutSecret(keyset().publicKeysetHandle)
 
+    /** 3.2: a device that was disconnected starts again as a new device. */
+    fun newIdentity() { store.put(KEYSET, null); store.put(DEVICE, null) }
+
     /** For the encrypted backup only. */
     fun exportPrivate(): String? = store.get(KEYSET)
     fun importPrivate(json: String, device: String) {

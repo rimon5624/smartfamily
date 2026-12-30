@@ -99,6 +99,8 @@ fun SettingsScreen(
     onNotifyCheck: () -> Unit = {},
     onHealth: () -> Unit = {},
     onTranscription: () -> Unit = {},
+    /** 3.2: on a child's phone, what the parents decide from their own phone is not here. */
+    child: Boolean = false,
 ) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val name by vm.displayName.collectAsStateWithLifecycle()
@@ -187,12 +189,13 @@ fun SettingsScreen(
                 leading = { Spacer(Modifier.size(24.dp)) },
                 trailing = { Switch(checked = settings.secureSensitive, onCheckedChange = { vm.setSecureSensitive(it) }, modifier = Modifier.testTag("secure_sensitive")) },
             )
-            InfoRow(
+            if (child) Text(stringResource(R.string.kd_settings_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+            if (!child) InfoRow(
                 title = stringResource(R.string.kid_setting),
                 subtitle = stringResource(R.string.kid_setting_sub),
                 leading = { Spacer(Modifier.size(24.dp)) },
             )
-            androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!child) androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("AUTO" to R.string.kid_auto, "ON" to R.string.kid_on, "SENIOR" to R.string.kid_senior, "OFF" to R.string.kid_off).forEach { (k, l) ->
                     FilterChip(selected = settings.kidMode == k, onClick = { vm.setKidMode(k) }, label = { Text(stringResource(l)) })
                 }
@@ -203,26 +206,26 @@ fun SettingsScreen(
                 leading = { Spacer(Modifier.size(24.dp)) },
                 trailing = { Switch(checked = settings.updateChecks, onCheckedChange = { vm.setUpdateChecks(it) }) },
             )
-            active?.let { fam ->
+            if (!child) active?.let { fam ->
                 ClickRow(Icons.Outlined.Tune, stringResource(R.string.modules_title), stringResource(R.string.settings_modules_sub)) {
                     onModules(fam.id)
                 }
             }
-            ClickRow(
+            if (!settings.childDevice) ClickRow(
                 Icons.Outlined.Cloud,
                 stringResource(R.string.settings_cloud),
                 if (vm.isSignedIn && settings.accountEmail.isNotBlank()) stringResource(R.string.settings_cloud_sub_on, settings.accountEmail)
                 else stringResource(R.string.settings_cloud_sub_off),
                 onCloud,
             )
-            ClickRow(Icons.Outlined.Backup, stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_sub), onBackup)
-            ClickRow(
+            if (!child) ClickRow(Icons.Outlined.Backup, stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_sub), onBackup)
+            if (!child) ClickRow(
                 Icons.Outlined.AutoAwesome,
                 stringResource(R.string.ai_title),
                 stringResource(if (vm.aiConfigured) R.string.ai_sub_on else R.string.ai_sub_off),
                 onAi,
             )
-            ClickRow(Icons.Outlined.Sensors, stringResource(R.string.sh_title), stringResource(R.string.sh_hc) + " · " + stringResource(R.string.sh_st), onSmartHome)
+            if (!child) ClickRow(Icons.Outlined.Sensors, stringResource(R.string.sh_title), stringResource(R.string.sh_hc) + " · " + stringResource(R.string.sh_st), onSmartHome)
             ClickRow(Icons.Outlined.MonitorHeart, stringResource(R.string.hl_title), stringResource(R.string.hl_sub), onHealth)
             ClickRow(Icons.Outlined.Notifications, stringResource(R.string.nc_title), stringResource(R.string.nc_sub), onNotifyCheck)
             ClickRow(Icons.Outlined.Mic, stringResource(R.string.tr_title), stringResource(R.string.tr_sub), onTranscription)
@@ -236,7 +239,7 @@ fun SettingsScreen(
             CityRow(settings.zmanimCity, settings.language, settings.favCities.split(',').filter { it.isNotBlank() }, { vm.toggleFavCity(it) }) { vm.setZmanimCity(it) }
             // Home screen cards: size of the greeting and the Shabbat card
             // 2.1: order of the bottom bar and where the chat lives
-            androidx.compose.foundation.layout.Box(Modifier.padding(start = 40.dp, top = 8.dp, bottom = 8.dp)) {
+            if (!child) androidx.compose.foundation.layout.Box(Modifier.padding(start = 40.dp, top = 8.dp, bottom = 8.dp)) {
                 NavSettings(com.rimon.smartfamily.model.NavItems.ordered(settings.navOrder), settings.chatPlacement,
                     onOrder = { vm.setNav(order = it.joinToString(",")) }, onChat = { vm.setNav(chat = it) })
             }

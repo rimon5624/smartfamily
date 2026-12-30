@@ -26,6 +26,9 @@
     <!-- Camera is used through the system camera app; the app itself never needs the permission. -->
     <queries>
         <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <intent>

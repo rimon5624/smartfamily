@@ -48,12 +48,12 @@ fun LockScreen(onUnlock: () -> Unit) {
 
 /** REL-3 "what's new" after an update, and REL-4 a notice when a newer release exists. */
 @Composable
-fun WhatsNewAndUpdates(vm: AppViewModel, s: AppSettings) {
+fun WhatsNewAndUpdates(vm: AppViewModel, s: AppSettings, news: Boolean = true) {
     val context = LocalContext.current
     val update by vm.update.collectAsState()
     var dismissedUpdate by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(s.updateChecks) { if (s.updateChecks) vm.checkUpdate() }
-    if (s.lastSeenVersion != BuildConfig.VERSION_NAME) {
+    if (news && s.lastSeenVersion != BuildConfig.VERSION_NAME) {
         AlertDialog(
             onDismissRequest = { vm.markVersionSeen() },
             title = { Text(stringResource(R.string.whats_new_title, BuildConfig.VERSION_NAME)) },

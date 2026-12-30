@@ -36,7 +36,9 @@ class Realtime(private val api: SupabaseApi) {
 
     private val tables = listOf("chat_messages", "chat_reactions", "chat_reads", "chats", "chat_keys", "parcels",
         // 3.1: the budget, shopping, chores and calendar too
-        "budget_entries", "budget_limits", "recurring_payments", "list_items", "shopping_lists", "chores", "chore_completions", "events")
+        "budget_entries", "budget_limits", "recurring_payments", "list_items", "shopping_lists", "chores", "chore_completions", "events",
+        // 3.2: someone joins, a child's settings change, a new phone needs the chat keys
+        "family_members", "kid_profiles", "user_keys", "routine_steps", "routine_checks", "points_entries")
 
     /** Starts (or keeps) the socket; reconnects with back-off until [stop]. */
     fun start() {

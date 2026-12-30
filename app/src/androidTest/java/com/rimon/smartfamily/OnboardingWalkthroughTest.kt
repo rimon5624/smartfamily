@@ -45,14 +45,14 @@ class OnboardingWalkthroughTest {
             compose.waitUntil(15_000) { has(text(R.string.lang_he)) }
             shot("1_language")
             compose.onNodeWithText(text(R.string.lang_he)).performClick()
-            compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("בתיה")
-            shot("2_name")
-            compose.onNodeWithText(text(R.string.next)).performClick()
-            compose.waitUntil(5_000) { has(text(R.string.onb_join_title)) }
-            shot("3_choice")
+            compose.waitUntil(10_000) { has(text(R.string.onb_join_title)) }
+            shot("2_choice")
             compose.onAllNodesWithText(text(R.string.onb_join_title)).onFirst().performClick()
-            compose.waitUntil(5_000) { has(text(R.string.cloud_sign_in)) || has(text(R.string.join_send)) }
+            compose.waitUntil(5_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("דנה")
+            shot("3_name")
+            compose.onNodeWithText(text(R.string.next)).performClick()
+            compose.waitUntil(5_000) { has(text(R.string.cloud_email)) || has(text(R.string.join_send)) }
             shot("4_join")
         }
     }

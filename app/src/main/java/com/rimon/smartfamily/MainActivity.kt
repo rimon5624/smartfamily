@@ -80,7 +80,10 @@ import com.rimon.smartfamily.ui.screens.InventoryScreen
 import com.rimon.smartfamily.ui.screens.ShoppingListScreen
 import com.rimon.smartfamily.ui.screens.ShoppingListsScreen
 import com.rimon.smartfamily.ui.screens.Viewer
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.rimon.smartfamily.ui.UiMessage
 import com.rimon.smartfamily.ui.screens.BackupScreen
 import com.rimon.smartfamily.ui.screens.CloudScreen
@@ -186,7 +189,7 @@ class MainActivity : AppCompatActivity() {
                         !s.onboardingDone -> OnboardingScreen(vm)
                         else -> {
                             MainNav(vm)
-                            com.rimon.smartfamily.ui.screens.WhatsNewAndUpdates(vm, s)
+                            com.rimon.smartfamily.ui.screens.WhatsNewAndUpdates(vm, s, news = !s.childDevice)
                         }
                     }
                 }
@@ -242,16 +245,23 @@ private fun MainNav(vm: AppViewModel) {
 
     // ---- 2.1 navigation: areas in a bottom bar the user orders; the rest under "More" ----
     val on = modules.filter { it.effective }.map { it.module }.toSet()
+    // 3.2 a child: what is open, in which order and which look — all chosen by the parents (null = not a child, or still loading)
+    val kidRow by remember(me?.id) { me?.id?.let { id -> vm.kid(id).map { listOf(it) } } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(initial = emptyList())
+    val isKid = role == Role.CHILD
+    val kidReady = isKid && kidRow.isNotEmpty() && modules.isNotEmpty()
+    val access = if (kidReady) com.rimon.smartfamily.model.KidAccess.of(kidRow.first(), on) else null
+    val kidView = access?.kidView == true
     val chatOn = AppModule.CHAT in on
-    val chatTab = settings?.chatPlacement == "TAB" && chatOn
-    val navOrder = com.rimon.smartfamily.model.NavItems.ordered(settings?.navOrder.orEmpty())
+    val chatTab = (settings?.chatPlacement == "TAB" || isKid) && chatOn
+    val navOrder = if (access != null) com.rimon.smartfamily.model.KidAccess.regularOrder(access.tabs) else com.rimon.smartfamily.model.NavItems.ordered(settings?.navOrder.orEmpty())
     val visibleNav = navOrder.filter { item ->
         when (item) {
             // 3.0: "Now" is the first section of the Home area; the old separate screen shows only when it was put in the bar
             com.rimon.smartfamily.model.NavItems.TODAY -> navOrder.indexOf(item) < 4
             com.rimon.smartfamily.model.NavItems.CHAT -> chatTab
             // every area is always there (2.1.1); an area with everything off offers its switches inside
-            else -> famId.isNotEmpty() && com.rimon.smartfamily.model.Hub.byKey(item) != null
+            // 3.2: for a child, an area with nothing open in it is not shown at all
+            else -> famId.isNotEmpty() && com.rimon.smartfamily.model.Hub.byKey(item)?.let { h -> !isKid || h.visibleSections(on).any { it.key != "now" } } == true
         }
     }
     val barItems = visibleNav.take(4)
@@ -264,8 +274,23 @@ private fun MainNav(vm: AppViewModel) {
         launchSingleTop = true
         restoreState = true
     }
+    fun kidRoute(t: com.rimon.smartfamily.model.KidTab?) = "kid_" + (t?.key ?: "more")
+    fun goKid(r: String) = nav.navigate(r) { popUpTo(nav.graph.id) { saveState = true }; launchSingleTop = true; restoreState = true }
     /** Opens a screen; old module routes open inside their area and section. */
     fun open(r: String) {
+        if (isKid) {
+            // 3.2: a widget, a notification or a card in the chat never opens something that is closed for this child
+            val a = access ?: return
+            if (r == "chat" || r.startsWith("chat/")) { if (chatOn) { if (r == "chat" && kidView) goKid("kid_chat") else runCatching { nav.navigate(r) { launchSingleTop = true } } }; return }
+            if (kidView) {
+                val tab = when (r.substringBefore('/')) { "chores", "tasks" -> com.rimon.smartfamily.model.KidTab.TASKS; "kids" -> com.rimon.smartfamily.model.KidTab.ROUTINE
+                    "calendar" -> com.rimon.smartfamily.model.KidTab.CALENDAR; "shopping" -> com.rimon.smartfamily.model.KidTab.SHOPPING; else -> null }
+                if (tab != null && tab in a.tabs) goKid(kidRoute(tab)) else goKid(kidRoute(a.first))
+                return
+            }
+            val area = com.rimon.smartfamily.model.NavItems.areaFor(r)
+            if (area != null && com.rimon.smartfamily.model.Hub.byKey(area.first)?.visibleSections(on)?.any { it.key == area.second } != true) return
+        }
         val area = com.rimon.smartfamily.model.NavItems.areaFor(r)
         if (area != null && r.count { it == '/' } <= 1 && !r.startsWith("shopping/list") && !r.startsWith("kitchen/x")) {
             hubSection[area.first] = area.second; goItem(area.first)
@@ -278,13 +303,14 @@ private fun MainNav(vm: AppViewModel) {
         route == "families" -> "families"; route == "settings" -> "settings"
         else -> null
     }
-    val showBar = currentItem != null
+    val kidTab = route?.takeIf { it.startsWith("kid_") }
+    val showBar = if (kidView) kidTab != null else currentItem != null
     // unread chats for the chat icon / tab badge
     val chatsMine by remember(uid) { chatVm.chats(uid) }.collectAsState(initial = emptyList())
     val myReads by remember(famId, uid) { chatVm.myReads(famId, uid) }.collectAsState(initial = emptyList())
     val unread = chatsMine.count { c -> c.familyId == famId && c.kind != "ALBUM" && c.lastMessageAt > 0 &&
         c.lastMessageAt > (myReads.firstOrNull { it.chatId == c.id }?.lastReadAt ?: 0L) }
-    val chatEntry = com.rimon.smartfamily.ui.components.ChatEntry(show = chatOn && !chatTab && famId.isNotEmpty() && route?.startsWith("chat") != true, unread = unread, open = { nav.navigate("chat") })
+    val chatEntry = com.rimon.smartfamily.ui.components.ChatEntry(show = chatOn && !chatTab && !isKid && famId.isNotEmpty() && route?.startsWith("chat") != true, unread = unread, open = { nav.navigate("chat") })
 
     LaunchedEffect(Unit) {
         merge(vm.messages, shopVm.messages, lifeVm.messages, kitchenVm.messages, applianceVm.messages, chatVm.messages, extrasVm.messages, priceVm.messages, shareVm.messages, assistantVm.messages, recordsVm.messages, financeVm.messages).collect { msg ->
@@ -359,8 +385,9 @@ private fun MainNav(vm: AppViewModel) {
     }
 
     // UX-8 kid mode: everything bigger (buttons, text, touch targets) for children; SENIOR is bigger still.
-    val kid = when (settings?.kidMode) { "ON", "SENIOR" -> true; "OFF" -> false; else -> role == Role.CHILD }
-    val senior = settings?.kidMode == "SENIOR"
+    // 3.2: for a child it is the parents' choice, from their phone ("what is open for…")
+    val kid = if (isKid) kidView && access?.small == true else settings?.kidMode in setOf("ON", "SENIOR")
+    val senior = !isKid && settings?.kidMode == "SENIOR"
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides when {
@@ -369,6 +396,11 @@ private fun MainNav(vm: AppViewModel) {
             else -> baseDensity
         },
     ) {
+    val kidFrame: @Composable (@Composable () -> Unit) -> Unit = { body -> if (kidView) com.rimon.smartfamily.ui.screens.KidTheme(access!!, body) else body() }
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    val kidTabs = access?.tabs.orEmpty()
+    val kidMore = isKid && AppModule.entries.any { m -> m in on && com.rimon.smartfamily.model.KidTab.entries.none { it.module == m } }
+    kidFrame {
     // 2.2: one keyboard rule for the whole app — content ends above the keyboard and the bar steps aside while typing,
     // so a field at the bottom of any screen stays visible (scrollable screens bring the focused field into view).
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -386,7 +418,16 @@ private fun MainNav(vm: AppViewModel) {
                     )
                 }
             }
-            if (showBar && !imeVisible) {
+            if (kidView) {
+                if (kidTab != null && !imeVisible && !wide) NavigationBar {
+                    kidTabs.forEach { t ->
+                        NavigationBarItem(modifier = Modifier.testTag("kid_nav_${t.key}"), selected = kidTab == kidRoute(t), onClick = { goKid(kidRoute(t)) },
+                            icon = { KidTabIcon(t, unread) }, label = { Text(stringResource(t.title), maxLines = 1) })
+                    }
+                    if (kidMore) NavigationBarItem(modifier = Modifier.testTag("kid_nav_more"), selected = kidTab == "kid_more", onClick = { goKid("kid_more") },
+                        icon = { Icon(com.rimon.smartfamily.ui.screens.kidMoreIcon, null, Modifier.size(28.dp)) }, label = { Text(stringResource(R.string.nav_more), maxLines = 1) })
+                }
+            } else if (showBar && !imeVisible) {
                 NavigationBar {
                     barItems.forEach { item ->
                         val selected = currentItem == item
@@ -416,15 +457,42 @@ private fun MainNav(vm: AppViewModel) {
         androidx.compose.runtime.CompositionLocalProvider(com.rimon.smartfamily.ui.components.LocalChatEntry provides chatEntry) {
         // 2.3: a screen without the bottom bar ends above the phone's own navigation buttons (3-button phones), so the
         // last line of every screen can be scrolled into view; with the bar, the bar already takes that space.
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+        if (kidView && wide && kidTab != null && !imeVisible) androidx.compose.material3.NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                kidTabs.forEach { t ->
+                    androidx.compose.material3.NavigationRailItem(modifier = Modifier.testTag("kid_nav_${t.key}"), selected = kidTab == kidRoute(t), onClick = { goKid(kidRoute(t)) },
+                        icon = { KidTabIcon(t, unread) }, label = { Text(stringResource(t.title)) })
+                }
+                if (kidMore) androidx.compose.material3.NavigationRailItem(modifier = Modifier.testTag("kid_nav_more"), selected = kidTab == "kid_more", onClick = { goKid("kid_more") },
+                    icon = { Icon(com.rimon.smartfamily.ui.screens.kidMoreIcon, null, Modifier.size(28.dp)) }, label = { Text(stringResource(R.string.nav_more)) })
+            }
+        }
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize()
             // 2.8: the keyboard's inset only while there is a keyboard — some phones report the height of the navigation
             // buttons as a "keyboard" when it is closed, which left an empty strip above the bar
-            .then(when { imeVisible -> Modifier.navigationBarsPadding().imePadding(); !showBar -> Modifier.navigationBarsPadding(); else -> Modifier })) {
+            .then(when { imeVisible -> Modifier.navigationBarsPadding().imePadding(); !showBar || (kidView && wide) -> Modifier.navigationBarsPadding(); else -> Modifier })) {
         // 2.2: the app opens on the first tab of the bar (by default "Home") once the family is known
         var openedFirstTab by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(famId, barItems.firstOrNull()) {
+        // 3.2: a child's phone follows the parents' choice at once, also while it is open: the look, and an area that was closed
+        LaunchedEffect(kidView, access?.tabs, access?.first, kidMore) {
+            val a = access ?: return@LaunchedEffect
+            repeat(20) { if (runCatching { nav.currentDestination }.getOrNull() == null) kotlinx.coroutines.delay(100) }
+            val here = nav.currentDestination?.route.orEmpty()
+            val target = if (kidView) kidRoute(a.first) else (when (a.first) { null -> visibleNav.firstOrNull(); com.rimon.smartfamily.model.KidTab.CHAT -> com.rimon.smartfamily.model.NavItems.CHAT
+                com.rimon.smartfamily.model.KidTab.TASKS, com.rimon.smartfamily.model.KidTab.ROUTINE -> "tasks"; com.rimon.smartfamily.model.KidTab.CALENDAR -> "calendar"
+                com.rimon.smartfamily.model.KidTab.SHOPPING -> "food" } ?: return@LaunchedEffect).let { routeOf(it) }
+            val fits = if (kidView) kidTabs.any { kidRoute(it) == here } || here == "kid_look" || here == "kid_more" && kidMore || (here.startsWith("chat/") && chatOn)
+                else here in visibleNav.map { routeOf(it) } || here == "settings" || (here.startsWith("chat/") && chatOn)
+            if (!openedFirstTab || !fits) {
+                openedFirstTab = true
+                nav.navigate(target) { popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true }
+            }
+        }
+        LaunchedEffect(famId, barItems.firstOrNull(), me?.id) {
+            if (isKid || openedFirstTab || famId.isEmpty()) return@LaunchedEffect
+            if (me == null && !sharedView) kotlinx.coroutines.delay(1_200)   // who I am here is still loading
             val first = barItems.firstOrNull() ?: return@LaunchedEffect
-            if (openedFirstTab || famId.isEmpty()) return@LaunchedEffect
             repeat(20) { if (runCatching { nav.currentDestination }.getOrNull() == null) kotlinx.coroutines.delay(100) }
             openedFirstTab = true
             if (first != com.rimon.smartfamily.model.NavItems.TODAY && nav.currentDestination?.route == Tab.HOME.route)
@@ -438,7 +506,8 @@ private fun MainNav(vm: AppViewModel) {
                 onOpenCloud = { nav.navigate("cloud") },
                 extras = buildList {
                     // 3.0: "what now" — refused changes, money, parcels, today, and features nobody uses
-                    add { com.rimon.smartfamily.ui.screens.RejectedCard() }
+                    if (viewer.canManage) add { com.rimon.smartfamily.ui.screens.PendingJoinCard(vm, famId) }
+                    if (!isKid) add { com.rimon.smartfamily.ui.screens.RejectedCard() }
                     if (famId.isNotEmpty() && AppModule.BUDGET in on && !viewer.isChild) add {
                         com.rimon.smartfamily.ui.screens.MoneyTodayCard(extrasVm, famId, onOpen = { open("budget") }, onSetUp = { open("finance/income") })
                     }
@@ -494,7 +563,28 @@ private fun MainNav(vm: AppViewModel) {
         }
         NavHost(nav, startDestination = Tab.HOME.route) {
             composable(Tab.HOME.route) {
-homeContent(barPadding)
+                // a child whose settings are still loading does not see the parents' screen for a moment
+                if (!isKid && (me != null || sharedView || settings?.childDevice != true)) homeContent(barPadding)
+            }
+            // ---- 3.2 the children's screens ----
+            val look = { nav.navigate("kid_look") { launchSingleTop = true } }
+            fun kidScreen(r: String, body: @Composable () -> Unit) = composable(r) {
+                if (famId.isNotEmpty() && kidView) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(barPadding).statusBarsPadding()) { body() }
+            }
+            kidScreen("kid_chat") { com.rimon.smartfamily.ui.screens.KidChatListScreen(chatVm, viewer, look) { nav.navigate("chat/$it") } }
+            kidScreen("kid_tasks") { com.rimon.smartfamily.ui.screens.KidTasksScreen(lifeVm, viewer, look) }
+            kidScreen("kid_routine") { com.rimon.smartfamily.ui.screens.KidRoutineScreen(recordsVm, viewer, look) }
+            kidScreen("kid_calendar") { com.rimon.smartfamily.ui.screens.KidCalendarScreen(lifeVm, viewer, settings?.zmanimCity ?: "jerusalem", look) }
+            kidScreen("kid_shopping") { com.rimon.smartfamily.ui.screens.KidShoppingScreen(shopVm, viewer, isHebrew(), look) }
+            kidScreen("kid_more") { com.rimon.smartfamily.ui.screens.KidMoreScreen(on, look) { m ->
+                nav.navigate(when (m) { AppModule.RECIPES -> "kitchen/0"; AppModule.PACKED_MEALS -> "kitchen/2"; AppModule.INVENTORY -> "inventory"; AppModule.APPLIANCES -> "appliances"; AppModule.TRAVEL -> "travel"
+                    AppModule.BUDGET -> "budget"; AppModule.HOME_BOOK -> "homebook/0"; AppModule.KNOWLEDGE -> "homebook/1"; AppModule.POLLS -> "polls"; AppModule.PRICES -> "prices"; AppModule.FAMILY -> "family"
+                    AppModule.PARCELS -> "kid_parcels"; else -> "shabbat" })
+            } }
+            kidScreen("kid_look") { com.rimon.smartfamily.ui.screens.KidLookScreen(me?.displayName.orEmpty(), onPick = { c, a -> me?.let { vm.setMyLook(it.id, famId, c, a) } }, onBack = { nav.popBackStack() }, onParents = { nav.navigate("settings") }) }
+            composable("kid_parcels") { if (famId.isNotEmpty()) com.rimon.smartfamily.ui.screens.ParcelsScreen(parcelsVm, viewer, onBack = { nav.popBackStack() }, onSetup = { }) }
+            composable("kid/{fam}/{id}") { back ->
+                com.rimon.smartfamily.ui.screens.KidControlScreen(vm, back.arguments?.getString("fam").orEmpty(), back.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
             }
             // one destination per area: they used to share "hub/{key}", so only the first area opened (2.1.0 bug)
             com.rimon.smartfamily.model.Hub.entries.forEach { hub -> composable("hub_${hub.key}") {
@@ -558,6 +648,7 @@ homeContent(barPadding)
                     onSmartHome = { nav.navigate("smarthome") },
                     onNotifyCheck = { nav.navigate("notify_check") },
                     onHealth = { nav.navigate("health") },
+                    child = isKid,
                     onTranscription = { nav.navigate("transcription") },
                 )
             }
@@ -568,6 +659,7 @@ homeContent(barPadding)
                     onOpenModules = { nav.navigate("modules/$it") },
                     onOpenSharing = { nav.navigate("sharing/$it") },
                     onOpenAudit = { nav.navigate("audit/$it") },
+                    onKid = { id -> nav.navigate("kid/${back.arguments?.getString("id").orEmpty()}/$id") },
                 )
             }
             composable("audit/{id}") { back ->
@@ -659,7 +751,9 @@ homeContent(barPadding)
                 if (famId.isNotEmpty()) com.rimon.smartfamily.ui.screens.ChatListScreen(chatVm, viewer, onBack = { nav.popBackStack() }, onOpen = { nav.navigate("chat/$it") }, showBack = !chatTab)
             }
             composable("chat/{id}") { back ->
-                if (famId.isNotEmpty()) com.rimon.smartfamily.ui.screens.ChatScreen(chatVm, viewer, back.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenRoute = { open(it) })
+                if (famId.isNotEmpty() && kidView) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                    com.rimon.smartfamily.ui.screens.KidChatScreen(chatVm, viewer, back.arguments?.getString("id").orEmpty(), onBack = { if (!nav.popBackStack()) goKid("kid_chat") })
+                } else if (famId.isNotEmpty()) com.rimon.smartfamily.ui.screens.ChatScreen(chatVm, viewer, back.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenRoute = { open(it) })
             }
             composable("travel") {
                 if (famId.isNotEmpty()) com.rimon.smartfamily.ui.screens.TravelScreen(extrasVm, viewer, onBack = { nav.popBackStack() }, onOpen = { nav.navigate("trip/$it") })
@@ -711,9 +805,11 @@ homeContent(barPadding)
             }
         }
         }
+        }
     }
     }
-    if (moreOpen) com.rimon.smartfamily.ui.screens.MoreSheet(moreItems, onPick = { moreOpen = false; goItem(it) }, onDismiss = { moreOpen = false })
+    }
+    if (moreOpen) com.rimon.smartfamily.ui.screens.MoreSheet(moreItems, tail = if (isKid) listOf("settings") else listOf("families", "settings"), onPick = { moreOpen = false; goItem(it) }, onDismiss = { moreOpen = false })
     if (quickAdd) com.rimon.smartfamily.ui.screens.QuickAddDialog(assistantVm, viewer, onDismiss = { quickAdd = false })
     }
 }
@@ -722,3 +818,10 @@ homeContent(barPadding)
 
 @Composable
 private fun isHebrew(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.let { it == "iw" || it == "he" }
+
+@Composable
+private fun KidTabIcon(t: com.rimon.smartfamily.model.KidTab, unread: Int) {
+    val icon = com.rimon.smartfamily.ui.screens.kidTabIcon(t)
+    if (t == com.rimon.smartfamily.model.KidTab.CHAT && unread > 0) androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge { Text(unread.toString()) } }) { Icon(icon, null, Modifier.size(28.dp)) }
+    else Icon(icon, null, Modifier.size(28.dp))
+}

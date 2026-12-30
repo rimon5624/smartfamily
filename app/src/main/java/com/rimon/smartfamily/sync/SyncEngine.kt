@@ -23,6 +23,7 @@ import com.rimon.smartfamily.data.db.ProfileEntity
 import com.rimon.smartfamily.data.db.PurchaseEntity
 import com.rimon.smartfamily.data.db.ShoppingListEntity
 import com.rimon.smartfamily.data.prefs.SettingsStore
+import com.rimon.smartfamily.model.AppModule
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
@@ -120,7 +121,62 @@ class SyncEngine(
     /** Work to do after every full pull (set by the app container: chat membership and keys). */
     var afterPull: (suspend (String) -> Unit)? = null
 
+    /** 3.2: called on a child's device after the parents disconnected it or removed the profile. */
+    var onDisconnected: (suspend () -> Unit)? = null
+
     private val mutex = Mutex()
+
+    /** A child's device asks first whether it is still connected. Without a network nothing is decided. */
+    private suspend fun stillConnected(): Boolean {
+        if (!settings.current().childDevice) return true
+        val a = try { api.myAccess() } catch (e: SupabaseException) {
+            // the session itself was ended: it cannot be renewed any more
+            if (e.code in 400..403 && (e.reason.contains("refresh_token") || e.reason.contains("session") || e.reason.contains("user_not_found") ||
+                    e.message.orEmpty().contains("refresh token", true))) return false
+            throw e
+        }
+        return a.live && a.families.any { it.state == "ACTIVE" }
+    }
+
+    /**
+     * 3.2: on a child's phone, what the parents closed is deleted from the phone (not from the family), and what they opened is
+     * fetched from the beginning. Returns true when something was opened. The server refuses closed areas anyway.
+     */
+    private suspend fun followSwitches(me: String): Boolean {
+        val mine = db.members().all().filter { it.userId == me && it.role == "CHILD" && it.deletedAt == null }
+        if (mine.isEmpty()) return false
+        val again = HashSet<String>()
+        mine.forEach { m ->
+            val open = com.rimon.smartfamily.model.KidAccess.modulesOf(
+                (db.kidProfiles().get(m.id) ?: com.rimon.smartfamily.data.db.KidProfileEntity(id = m.id, familyId = m.familyId)).modules)
+            val before = settings.kidOpen(m.id)?.let { com.rimon.smartfamily.model.KidAccess.modulesOf(it) }
+            val all = com.rimon.smartfamily.model.KidAccess.TABLES
+            val closed = all.filterKeys { it !in open }.values.flatten()
+            db.withTransaction {
+                val w = db.openHelper.writableDatabase
+                closed.forEach { t -> w.execSQL("DELETE FROM `$t` WHERE familyId = ?", arrayOf(m.familyId)) }
+                if (AppModule.KNOWLEDGE !in open) w.execSQL("DELETE FROM home_entries WHERE familyId = ? AND section = 'KNOWLEDGE'", arrayOf(m.familyId))
+                if (AppModule.HOME_BOOK !in open) w.execSQL("DELETE FROM home_entries WHERE familyId = ? AND section != 'KNOWLEDGE'", arrayOf(m.familyId))
+            }
+            settings.resetPulls(closed)
+            if (before != null) {
+                val opened = open - before
+                again += opened.flatMap { all[it].orEmpty() }
+                if (AppModule.KNOWLEDGE in opened || AppModule.HOME_BOOK in opened) again += "home_entries"
+            }
+            settings.setKidOpen(m.id, open.joinToString(",") { it.key })
+        }
+        if (again.isEmpty()) return false
+        settings.resetPulls(again.toList())
+        return true
+    }
+
+    /** 3.2: a child's profile got its own account: chores, points and chats that this phone still keeps under the old id move to it. */
+    private fun followLinkedChildren(changed: List<Any?>) {
+        changed.filterIsInstance<MemberEntity>().filter { it.role == "CHILD" && !it.userId.startsWith("child-") }.forEach { m ->
+            com.rimon.smartfamily.data.db.LocalRepair.replaceUserId(db.openHelper.writableDatabase, "child-" + m.userId, m.userId)
+        }
+    }
 
     private val tables: List<TableSync<*>> = handwrittenTables() + generatedTableSyncs(db)
 
@@ -197,7 +253,9 @@ class SyncEngine(
         if (!s.supabaseConfigured || !api.isSignedIn) return Result.success(Unit)
         runCatching {
             tables.filter { it.table in names }.forEach { it.push(api) }
-            tables.filter { it.table in names }.forEach { it.pull(api, settings) }
+            tables.filter { it.table in names }.forEach { val got = it.pull(api, settings); if (it.table == "family_members") followLinkedChildren(got) }
+            if (("kid_profiles" in names || "family_members" in names) && followSwitches(s.userId)) pullAll(s.userId)
+            Unit
         }
     }
 
@@ -205,6 +263,7 @@ class SyncEngine(
         val s = settings.current()
         if (!s.supabaseConfigured || !api.isSignedIn) return Result.success(Unit)
         val result = runCatching {
+            if (!stillConnected()) { onDisconnected?.invoke(); return@runCatching }
             repairOnce(s.userId)
             tables.forEach { it.push(api) }
             val membershipChanged = pullAll(s.userId)
@@ -213,6 +272,7 @@ class SyncEngine(
                 settings.resetPulls(tableNames)
                 pullAll(s.userId)
             }
+            if (followSwitches(s.userId)) pullAll(s.userId)
             // chats follow the family; keys reach every member device (2.1.2)
             try { afterPull?.invoke(s.userId) } catch (_: Exception) { }
             Unit
@@ -240,6 +300,7 @@ class SyncEngine(
         tables.forEach { t ->
             val changed = t.pull(api, settings)
             if (t.table == "family_members") {
+                followLinkedChildren(changed)
                 membershipChanged = membershipChanged ||
                     changed.filterIsInstance<MemberEntity>().any { it.userId == userId }
             }

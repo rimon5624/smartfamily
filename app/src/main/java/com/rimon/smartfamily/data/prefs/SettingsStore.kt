@@ -64,6 +64,10 @@ data class AppSettings(
     /** Bottom bar order (csv of NavItems) and where the family chat lives: ICON on every screen or a bar TAB. */
     val navOrder: String = "",
     val chatPlacement: String = "ICON",
+    /** 3.2: this device belongs to a child's profile and was connected with a parent's code (no email). */
+    val childDevice: Boolean = false,
+    /** 3.2: an address that still has to be confirmed by email. */
+    val pendingEmail: String = "",
 ) {
     val supabaseConfigured: Boolean get() = supabaseUrl.isNotBlank() && supabaseAnonKey.isNotBlank()
 }
@@ -107,6 +111,9 @@ open class SettingsStore(private val context: Context) {
         val repairedV201 = booleanPreferencesKey("repaired_v201")
         val navOrder = stringPreferencesKey("nav_order")
         val chatPlacement = stringPreferencesKey("chat_placement")
+        val childDevice = booleanPreferencesKey("child_device")
+        val pendingEmail = stringPreferencesKey("pending_email")
+        fun kidOpen(member: String) = stringPreferencesKey("kid_open_$member")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p -> p.toSettings() }
@@ -153,10 +160,24 @@ open class SettingsStore(private val context: Context) {
         repairedV201 = this[K.repairedV201] ?: false,
         navOrder = this[K.navOrder] ?: "",
         chatPlacement = this[K.chatPlacement] ?: "ICON",
+        childDevice = this[K.childDevice] ?: false,
+        pendingEmail = this[K.pendingEmail] ?: "",
     )
 
     suspend fun setNav(order: String? = null, chat: String? = null) = context.dataStore.edit {
         order?.let { v -> it[K.navOrder] = v }; chat?.let { v -> it[K.chatPlacement] = v }
+    }
+
+    suspend fun setChildDevice(v: Boolean) = context.dataStore.edit { it[K.childDevice] = v }
+    suspend fun setPendingEmail(v: String) = context.dataStore.edit { it[K.pendingEmail] = v }
+    /** What was open for this child at the last sync (null = never checked). */
+    open suspend fun kidOpen(member: String): String? = context.dataStore.data.first()[K.kidOpen(member)]
+    open suspend fun setKidOpen(member: String, csv: String) { context.dataStore.edit { it[K.kidOpen(member)] = csv } }
+
+    /** Back to a new installation, except the language, the look and the server address. */
+    suspend fun forgetAccount() = context.dataStore.edit { p ->
+        val keep = setOf<Preferences.Key<*>>(K.language, K.themeMode, K.dynamicColor, K.supabaseUrl, K.supabaseAnonKey, K.zmanimCity, K.lastSeenVersion, K.repairedV201)
+        p.asMap().keys.filter { it !in keep }.forEach { p.remove(it) }
     }
 
     suspend fun setRepairedV201() = context.dataStore.edit { it[K.repairedV201] = true }

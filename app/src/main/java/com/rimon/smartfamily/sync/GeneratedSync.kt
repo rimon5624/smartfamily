@@ -44,6 +44,7 @@ import com.rimon.smartfamily.data.db.ParcelEntity
 import com.rimon.smartfamily.data.db.PlannedExpenseEntity
 import com.rimon.smartfamily.data.db.MortgageTrackEntity
 import com.rimon.smartfamily.data.db.IncomeSourceEntity
+import com.rimon.smartfamily.data.db.KidProfileEntity
 import kotlinx.serialization.Serializable
 
 internal fun generatedTableSyncs(db: AppDatabase): List<TableSync<*>> = listOf(
@@ -257,6 +258,11 @@ internal fun generatedTableSyncs(db: AppDatabase): List<TableSync<*>> = listOf(
             { db.incomeSources().dirty() }, { it.id }, { db.incomeSources().markClean(it) },
             { rows -> db.incomeSources().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
         ),
+        TableSync(
+            "kid_profiles", "id", KidProfileEntity.serializer(),
+            { db.kidProfiles().dirty() }, { it.id }, { db.kidProfiles().markClean(it) },
+            { rows -> db.kidProfiles().upsertAll(rows.map { it.copy(dirty = false) }) }, { it.updatedAt },
+        ),
 )
 
 /** Backup content of the generated tables (BAK-2); missing lists in older backups default to empty. */
@@ -304,6 +310,7 @@ data class GeneratedBackup(
     val plannedExpenses: List<PlannedExpenseEntity> = emptyList(),
     val mortgageTracks: List<MortgageTrackEntity> = emptyList(),
     val incomeSources: List<IncomeSourceEntity> = emptyList(),
+    val kidProfiles: List<KidProfileEntity> = emptyList(),
 )
 
 suspend fun exportGenerated(db: AppDatabase) = GeneratedBackup(
@@ -349,6 +356,7 @@ suspend fun exportGenerated(db: AppDatabase) = GeneratedBackup(
         plannedExpenses = db.plannedExpenses().all(),
         mortgageTracks = db.mortgageTracks().all(),
         incomeSources = db.incomeSources().all(),
+        kidProfiles = db.kidProfiles().all(),
 )
 
 suspend fun clearGenerated(db: AppDatabase) {
@@ -394,6 +402,7 @@ suspend fun clearGenerated(db: AppDatabase) {
     db.plannedExpenses().clear()
     db.mortgageTracks().clear()
     db.incomeSources().clear()
+    db.kidProfiles().clear()
 }
 
 suspend fun restoreGenerated(db: AppDatabase, p: GeneratedBackup) {
@@ -439,4 +448,5 @@ suspend fun restoreGenerated(db: AppDatabase, p: GeneratedBackup) {
     db.plannedExpenses().upsertAll(p.plannedExpenses.map { it.copy(dirty = true) })
     db.mortgageTracks().upsertAll(p.mortgageTracks.map { it.copy(dirty = true) })
     db.incomeSources().upsertAll(p.incomeSources.map { it.copy(dirty = true) })
+    db.kidProfiles().upsertAll(p.kidProfiles.map { it.copy(dirty = true) })
 }

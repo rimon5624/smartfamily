@@ -71,6 +71,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         PlannedExpenseEntity::class,
         MortgageTrackEntity::class,
         IncomeSourceEntity::class,
+        KidProfileEntity::class,
     ],
     version = SchemaInfo.DB_VERSION,
     exportSchema = true,
@@ -85,7 +86,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11), // 2.3 parcels
-        AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), // 2.6 planned expenses, mortgage, incomes
+        AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), // 2.6 planned expenses, mortgage, incomes
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -143,6 +144,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun plannedExpenses(): PlannedExpenseDao
     abstract fun mortgageTracks(): MortgageTrackDao
     abstract fun incomeSources(): IncomeSourceDao
+    abstract fun kidProfiles(): KidProfileDao
     abstract fun scheduledMessages(): ScheduledMessageDao
     abstract fun priceExtras(): PriceExtrasDao
 

@@ -758,6 +758,23 @@ data class IncomeSourceEntity(
     @Transient val dirty: Boolean = true,
 )
 
+@Serializable
+@Entity(tableName = "kid_profiles", indices = [Index("familyId")])
+data class KidProfileEntity(
+    @PrimaryKey val id: String,
+    @SerialName("family_id") val familyId: String,
+    val view: String = "KID",
+    val age: String = "SMALL",
+    val modules: String = "chat,chores,kids,calendar,shopping",
+    @SerialName("nav_order") val navOrder: String = "chat,tasks,routine,calendar,shopping",
+    @SerialName("first_screen") val firstScreen: String = "chat",
+    val color: String = "purple",
+    val avatar: String = "star",
+    @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+    @Transient val dirty: Boolean = true,
+)
+
 // Base DAOs: the feature DAOs in FeatureDaos.kt extend these and add their own queries.
 
 interface ChoreDaoBase {
@@ -1304,4 +1321,17 @@ interface IncomeSourceDaoBase {
     @Query("SELECT * FROM income_sources WHERE dirty = 1") suspend fun dirty(): List<IncomeSourceEntity>
     @Query("UPDATE income_sources SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
     @Query("DELETE FROM income_sources") suspend fun clear()
+}
+
+interface KidProfileDaoBase {
+    @Query("SELECT * FROM kid_profiles WHERE familyId = :familyId AND deletedAt IS NULL")
+    fun observeForFamily(familyId: String): Flow<List<KidProfileEntity>>
+    @Query("SELECT * FROM kid_profiles WHERE id = :id") suspend fun get(id: String): KidProfileEntity?
+    @Query("SELECT * FROM kid_profiles WHERE id = :id") fun observeOne(id: String): Flow<KidProfileEntity?>
+    @Upsert suspend fun upsert(item: KidProfileEntity)
+    @Upsert suspend fun upsertAll(items: List<KidProfileEntity>)
+    @Query("SELECT * FROM kid_profiles") suspend fun all(): List<KidProfileEntity>
+    @Query("SELECT * FROM kid_profiles WHERE dirty = 1") suspend fun dirty(): List<KidProfileEntity>
+    @Query("UPDATE kid_profiles SET dirty = 0 WHERE id IN (:ids)") suspend fun markClean(ids: List<String>)
+    @Query("DELETE FROM kid_profiles") suspend fun clear()
 }

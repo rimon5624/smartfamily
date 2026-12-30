@@ -155,15 +155,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDisplayName(name: String) = launchSafe { repo.setDisplayName(name) }
 
-    /** Onboarding for someone joining an existing family: no family of their own is created (2.1.2). */
-    fun joinFromOnboarding(name: String, code: String) = launchSafe {
-        if (name.isNotBlank()) repo.setDisplayName(name.trim())
-        c.sync.joinWithCode(code.trim(), name.ifBlank { displayName.value }).getOrThrow()
-        say(com.rimon.smartfamily.R.string.join_sent)
-        c.settings.setOnboardingDone(true)
-        SyncScheduler.requestSoon(getApplication())
-    }
-
     // ---- families ----
 
     fun createFamily(name: String) = launchSafe {
@@ -178,11 +169,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setRole(memberId: String, role: Role) = launchSafe { repo.setRole(memberId, role) }
     fun approve(memberId: String) = launchSafe { repo.approveMember(memberId) }
     fun removeMember(memberId: String) = launchSafe { repo.removeMember(memberId) }
-    fun addChild(familyId: String, name: String) = launchSafe { repo.addManagedChild(familyId, name) }
+    fun addChild(familyId: String, name: String, onAdded: (String) -> Unit = {}) = launchSafe { onAdded(repo.addManagedChild(familyId, name)) }
+
+    // ---- 3.2 children: what is open, and their devices ----
+    fun kid(memberId: String) = repo.observeKid(memberId)
+    fun saveKid(k: com.rimon.smartfamily.data.db.KidProfileEntity) = launchSafe { repo.saveKid(k) }
+    private val _devices = MutableStateFlow<Map<String, com.rimon.smartfamily.sync.ChildDevice>>(emptyMap())
+    val childDevices = _devices.asStateFlow()
+    suspend fun loadChildDevices(familyId: String) {
+        if (c.api.isSignedIn) runCatching { c.api.childDevices(familyId) }.onSuccess { l -> _devices.value = l.associateBy { it.memberId } }
+    }
+    /** A one-time code for a child's device; the profile is sent first, so the server knows it. */
+    suspend fun deviceCode(memberId: String): com.rimon.smartfamily.sync.DeviceCode = try {
+        c.sync.syncNow().getOrThrow(); c.api.deviceCode(memberId)
+    } catch (e: Exception) { com.rimon.smartfamily.sync.DeviceCode(error = if (e is java.io.IOException && e !is com.rimon.smartfamily.sync.SupabaseException) "offline" else "server") }
+    /** After a tablet was connected: the child's new account id, its chat key and the chat keys for it. */
+    fun childConnected() = launchSafe { c.sync.syncNow(); kotlinx.coroutines.delay(4000); c.sync.syncNow() }
+    fun disconnectChild(memberId: String, familyId: String) = launchSafe { c.api.disconnectChild(memberId); loadChildDevices(familyId) }
+    /** The child's own colour and picture: kept on the server by its own rule, shown here at once. */
+    fun setMyLook(memberId: String, familyId: String, color: String, avatar: String) = launchSafe {
+        c.db.kidProfiles().upsert(repo.kid(memberId, familyId).copy(color = color, avatar = avatar, dirty = false))
+        c.api.setMyLook(color, avatar)
+    }
     fun revokeInvite(invite: InviteEntity) = launchSafe { repo.revokeInvite(invite) }
 
-    fun createInvite(familyId: String, onCreated: (InviteEntity) -> Unit) = launchSafe {
-        onCreated(repo.createInvite(familyId))
+    fun createInvite(familyId: String, role: Role = Role.MEMBER, onCreated: (InviteEntity) -> Unit) = launchSafe {
+        onCreated(repo.createInvite(familyId, role))
     }
 
     fun join(code: String, onDone: () -> Unit) = launchSafe {

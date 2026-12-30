@@ -25,8 +25,23 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         if (message.data["type"] == "test") { Push.onTestArrived(applicationContext); return }
         if (message.data["type"] == "parcel") { com.rimon.smartfamily.parcels.ParcelPush.onPush(applicationContext, message.data); return }
-        if (message.data["type"] != "chat") return
         val app = applicationContext as SmartFamilyApp
+        // 3.2: someone asks to join, my request was approved, or my parents changed what is open for me
+        if (message.data["type"] in setOf("join", "approved", "kid")) {
+            runBlocking {
+                withTimeoutOrNull(18_000) {
+                    if (message.data["type"] == "kid") app.container.sync.syncTables(setOf("family_members", "kid_profiles")) else app.container.sync.syncNow()
+                }
+            }
+            val r = com.rimon.smartfamily.R.string.jn_push_title
+            when (message.data["type"]) {
+                "join" -> com.rimon.smartfamily.smart.ChatNotifier.showText(applicationContext, getString(r), getString(com.rimon.smartfamily.R.string.jn_push_asks, message.data["name"].orEmpty()), 3003,
+                    "family/" + message.data["family_id"].orEmpty())
+                "approved" -> com.rimon.smartfamily.smart.ChatNotifier.showText(applicationContext, getString(r), getString(com.rimon.smartfamily.R.string.jn_push_approved), 3003)
+            }
+            return
+        }
+        if (message.data["type"] != "chat") return
         runBlocking {
             withTimeoutOrNull(18_000) {
                 app.container.sync.syncTables(setOf("chats", "chat_keys", "chat_messages", "chat_reactions", "chat_reads"))

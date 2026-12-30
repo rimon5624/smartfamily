@@ -141,7 +141,9 @@ class ChatRepository(
     }
 
     /** Seals a chat key to every known device of [members] that does not have it yet. */
-    private suspend fun sealFor(chat: ChatEntity, epoch: Int, key: ByteArray, members: List<String>) {
+    /** Returns whether a key was added (3.2: only then is there something to send). */
+    private suspend fun sealFor(chat: ChatEntity, epoch: Int, key: ByteArray, members: List<String>): Boolean {
+        var added = false
         val have = db.chatKeys().forEpoch(chat.id, epoch).map { it.deviceId }.toSet()
         db.userKeys().forUsersAny(members).distinctBy { it.deviceId }.filter { it.deviceId !in have }.forEach { k ->
             db.chatKeys().upsert(
@@ -150,7 +152,9 @@ class ChatRepository(
                     deviceId = k.deviceId, epoch = epoch, wrapped = crypto.seal(key, k.publicKeyset, ctx(chat.id, epoch)),
                 )
             )
+            added = true
         }
+        return added
     }
 
     /** Key for [epoch] on this device, or null when no member has sealed it to us yet. */
@@ -166,9 +170,12 @@ class ChatRepository(
      */
     suspend fun shareKeys(chat: ChatEntity) {
         val key = keyFor(chat.id, chat.epoch) ?: return
-        sealFor(chat, chat.epoch, key, chat.members.split(',').filter { it.isNotBlank() })
-        onLocalChange()
+        // 3.2: it asked for another sync every time, and that sync called it again — the phones synced without a stop
+        if (sealFor(chat, chat.epoch, key, chat.members.split(',').filter { it.isNotBlank() })) onLocalChange()
     }
+
+    /** After this device was disconnected: nothing decrypted stays in memory. */
+    fun forget() { keyCache.clear() }
 
     fun canRead(chat: ChatEntity): Boolean = keyCache.containsKey("${chat.id}|${chat.epoch}")
 

@@ -70,11 +70,19 @@ Deno.serve(async (req) => {
   if (!sa) return Response.json({ sent: 0, reason: "FCM_SERVICE_ACCOUNT missing" });
 
   const body = await req.json();
+  // 3.2: someone asks to join (to the parents), my request was approved, or my parents changed my settings
+  if (body.kind === "join") {
+    const { data: admins } = await db.from("family_members").select("user_id")
+      .eq("family_id", body.family_id).eq("status", "ACTIVE").in("role", ["OWNER", "ADMIN"]).is("deleted_at", null);
+    return Response.json(await toUsers(sa, (admins ?? []).map((m: { user_id: string }) => m.user_id), { type: "join", name: String(body.name ?? ""), family_id: String(body.family_id) }));
+  }
+  if (body.kind === "approved" || body.kind === "kid") return Response.json(await toUsers(sa, [String(body.user_id ?? "")], { type: body.kind }));
   // 2.3 parcels: wake every active family member's phone except the one who acted; details stay encrypted
   if (body.kind === "parcel") {
     const { data: members } = await db.from("family_members").select("user_id")
       .eq("family_id", body.family_id).eq("status", "ACTIVE").is("deleted_at", null);
-    const ids = (members ?? []).map((m: { user_id: string }) => m.user_id).filter((u: string) => u && u !== body.actor);
+    const closed = await kidsBlocked(body.family_id, "parcels");
+    const ids = (members ?? []).map((m: { user_id: string }) => m.user_id).filter((u: string) => u && u !== body.actor && !closed.has(u));
     if (ids.length === 0) return Response.json({ sent: 0 });
     const { data: tokens } = await db.from("push_tokens").select("id,token").in("user_id", ids).is("deleted_at", null);
     return Response.json(await sendTo(sa, tokens ?? [], { type: "parcel", parcel_id: String(body.parcel_id), event: String(body.event) }));
@@ -82,11 +90,25 @@ Deno.serve(async (req) => {
   const chatId: string = body.chat_id, sender: string = body.sender_id;
   const { data: chat } = await db.from("chats").select("members,family_id").eq("id", chatId).maybeSingle();
   if (!chat) return Response.json({ sent: 0, reason: "no chat" });
-  const members = String(chat.members ?? "").split(",").filter((m: string) => m && m !== sender);
+  const closed = await kidsBlocked(chat.family_id, "chat");
+  const members = String(chat.members ?? "").split(",").filter((m: string) => m && m !== sender && !closed.has(m));
   if (members.length === 0) return Response.json({ sent: 0 });
   const { data: tokens } = await db.from("push_tokens").select("id,token").in("user_id", members).is("deleted_at", null);
   return Response.json(await sendTo(sa, tokens ?? [], { type: "chat", chat_id: chatId }));
 });
+
+// Children for whom the parents closed this area get no wake-ups about it.
+async function kidsBlocked(family: string, module: string): Promise<Set<string>> {
+  const { data } = await db.rpc("sf_kids_blocked", { fid: family, mod: module });
+  return new Set((data ?? []) as string[]);
+}
+
+async function toUsers(sa: { project_id: string; client_email: string; private_key: string }, users: string[], data: Record<string, string>) {
+  const ids = users.filter((u) => u);
+  if (ids.length === 0) return { sent: 0 };
+  const { data: tokens } = await db.from("push_tokens").select("id,token").in("user_id", ids).is("deleted_at", null);
+  return await sendTo(sa, tokens ?? [], data);
+}
 
 // Sends one data message to each token; tokens of uninstalled apps are retired.
 async function sendTo(sa: { project_id: string; client_email: string; private_key: string }, tokens: { id: string; token: string }[], data: Record<string, string>) {

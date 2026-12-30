@@ -1,0 +1,262 @@
+package com.rimon.smartfamily
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.rimon.smartfamily.data.db.ChatEntity
+import com.rimon.smartfamily.data.repo.ChatRepository
+import com.rimon.smartfamily.model.AppModule
+import com.rimon.smartfamily.model.KidAccess
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+import java.io.File
+
+/**
+ * 3.2: the whole way of a child's tablet and of an adult who joins, on the app's real screens. The server is a small one in memory
+ * that answers like ours: it keeps rows with a rising time, hides what is closed for the child, and knows codes and sessions.
+ */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class V32Test {
+    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val perm: androidx.test.rule.GrantPermissionRule = androidx.test.rule.GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS, android.Manifest.permission.RECORD_AUDIO)
+    private val inst get() = InstrumentationRegistry.getInstrumentation()
+    private val ctx get() = inst.targetContext.applicationContext
+    private val c get() = (ctx as SmartFamilyApp).container
+    private val kidUid = "00000000-0000-4000-8000-0000000000aa"; private val parUid = "00000000-0000-4000-8000-0000000000bb"
+
+    private inner class Server {
+        val tables = HashMap<String, LinkedHashMap<String, JsonObject>>(); var clock = 1_000L
+        var offline = false; var live = true; var confirmed = false; var requests = 0
+        var kid = true; var me = kidUid; var state: String? = "ACTIVE"; var devices = 0
+        val asked = ArrayList<String>()
+        @Synchronized fun put(table: String, vararg f: Pair<String, Any?>) {
+            val o = f.associate { (k, v) -> k to (when (v) { null -> kotlinx.serialization.json.JsonNull; is Number -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) }) }
+            val t = tables.getOrPut(table) { LinkedHashMap() }; val id = (o["id"] ?: o["code"])!!.jsonPrimitive.content
+            t[id] = JsonObject(t[id].orEmpty() + o + ("updated_at" to JsonPrimitive(++clock)))
+        }
+        private fun closed(table: String): Boolean {
+            if (!kid) return false
+            if (!live) return true
+            val open = KidAccess.modulesOf(tables["kid_profiles"]?.get("m-kid")?.get("modules")?.jsonPrimitive?.content ?: KidAccess.DEFAULT_MODULES.joinToString(",") { it.key })
+            return KidAccess.TABLES.any { (m, l) -> table in l && m !in open }
+        }
+        @Synchronized fun answer(method: String, path: String, body: String?): Pair<Int, String> {
+            requests++; asked += "$method ${path.substringBefore('?')}"
+            if (offline) throw java.net.UnknownHostException("no network")
+            fun session(uid: String) = """{"access_token":"a","refresh_token":"r","expires_in":360000,"user":{"id":"$uid"}}"""
+            val b = body?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+            fun arg(k: String) = (b as? JsonObject)?.get(k)?.jsonPrimitive?.content.orEmpty()
+            return when {
+                path.startsWith("/functions/v1/child-link") -> when (arg("code")) { "GOODCODE" -> 200 to """{"session":${session(kidUid)},"family_id":"f-kid","member_id":"m-kid","name":"נועה"}"""
+                    "OLDCODE2" -> 400 to """{"error":"expired"}"""; else -> 400 to """{"error":"not_found"}""" }
+                path.startsWith("/auth/v1/signup") -> 200 to """{"id":"$parUid","email":"${arg("email")}","identities":[{"id":"1"}]}"""
+                path.startsWith("/auth/v1/resend") -> 200 to "{}"
+                path.startsWith("/auth/v1/token") -> if (confirmed) 200 to session(parUid) else 400 to """{"code":400,"error_code":"email_not_confirmed","msg":"Email not confirmed"}"""
+                path.endsWith("/rpc/my_access") -> 200 to """{"live":$live,"families":${state?.let { """[{"family_id":"f-kid","member_id":"m-kid","role":"X","state":"$it","family":"משפחת בדיקה"}]""" } ?: "[]"}}"""
+                path.endsWith("/rpc/join_family") -> when (arg("p_code")) { "JOINCODE" -> { state = "PENDING"; 200 to "\"f-kid\"" }; else -> 200 to "\"ERR:not_found\"" }
+                path.endsWith("/rpc/create_device_code") -> 200 to """{"code":"GOODCODE","expires_at":${System.currentTimeMillis() + 600_000}}"""
+                path.endsWith("/rpc/child_devices") -> 200 to """[{"member_id":"m-kid","managed":true,"devices":$devices,"last_seen":${if (devices > 0) System.currentTimeMillis() else "null"}}]"""
+                path.contains("/rpc/") -> 200 to "true"
+                method == "POST" && path.startsWith("/rest/v1/") -> {
+                    val t = path.removePrefix("/rest/v1/").substringBefore('?')
+                    if (closed(t)) 403 to """{"message":"new row violates row-level security policy"}""" else {
+                        ((b as? JsonArray) ?: JsonArray(listOfNotNull(b))).forEach { r -> val o = r.jsonObject; put(t, *o.filterKeys { it != "updated_at" }.map { (k, v) -> k to v }.toTypedArray().map { (k, v) -> k to (v as? JsonPrimitive)?.let { p -> if (p is kotlinx.serialization.json.JsonNull) null else if (p.isString) p.content else p.content.toBooleanStrictOrNull() ?: p.content.toLongOrNull() ?: p.content.toDouble() } }.toTypedArray()) }
+                        201 to "" }
+                }
+                method == "GET" && path.startsWith("/rest/v1/") -> {
+                    val t = path.removePrefix("/rest/v1/").substringBefore('?'); val since = Regex("updated_at=gt\\.(\\d+)").find(path)!!.groupValues[1].toLong()
+                    val visible = !closed(t) && (state == "ACTIVE" || t == "profiles") && live
+                    200 to JsonArray(if (!visible) emptyList() else tables[t].orEmpty().values.filter { it["updated_at"]!!.jsonPrimitive.long > since }.sortedBy { it["updated_at"]!!.jsonPrimitive.long }).toString()
+                }
+                else -> 200 to "{}"
+            }
+        }
+        fun family() {
+            val now = System.currentTimeMillis()
+            put("profiles", "id" to kidUid, "display_name" to "נועה"); put("profiles", "id" to parUid, "display_name" to "דנה")
+            put("families", "id" to "f-kid", "name" to "משפחת בדיקה", "owner_id" to parUid, "created_at" to now)
+            put("family_members", "id" to "m-kid", "family_id" to "f-kid", "user_id" to kidUid, "display_name" to "נועה", "role" to "CHILD", "status" to "ACTIVE", "joined_at" to now)
+            put("family_members", "id" to "m-par", "family_id" to "f-kid", "user_id" to parUid, "display_name" to "דנה", "role" to "OWNER", "status" to "ACTIVE", "joined_at" to now)
+            put("kid_profiles", "id" to "m-kid", "family_id" to "f-kid", "view" to "KID", "age" to "SMALL", "modules" to "chat,chores,kids,calendar,shopping", "nav_order" to "chat,tasks,routine,calendar,shopping", "first_screen" to "chat", "color" to "purple", "avatar" to "cat")
+            AppModule.entries.forEach { m -> put("module_settings", "id" to "f-kid||${m.key}", "family_id" to "f-kid", "user_id" to "", "module" to m.key, "enabled" to true) }
+            fun chore(id: String, t: String, who: String, p: Int) = put("chores", "id" to id, "family_id" to "f-kid", "title" to t, "assignee" to who, "points" to p, "next_due" to now - 1000, "schedule" to "DAILY", "created_by" to parUid)
+            chore("c1", "לסדר את המיטה", kidUid, 5); chore("c2", "להשקות את העציצים", "", 10)
+            put("points_entries", "id" to "p1", "family_id" to "f-kid", "user_id" to kidUid, "delta" to 35, "reason" to "x", "created_at" to now)
+            put("rewards", "id" to "r1", "family_id" to "f-kid", "title" to "ערב סרט", "cost" to 50)
+            listOf("🪥" to "צחצוח שיניים", "👕" to "להתלבש", "🎒" to "תיק מוכן").forEachIndexed { i, (e, t) -> listOf("MORNING", "EVENING").forEach { p ->
+                put("routine_steps", "id" to "s$i$p", "family_id" to "f-kid", "user_id" to kidUid, "title" to t, "emoji" to e, "part" to p, "sort" to i, "days" to 127) } }
+            put("events", "id" to "e1", "family_id" to "f-kid", "title" to "חוג כדורסל", "start_at" to now + 60_000, "end_at" to now + 3_600_000, "all_day" to false, "owner_id" to parUid)
+            put("shopping_lists", "id" to "l1", "family_id" to "f-kid", "name" to "סופר", "created_by" to parUid, "created_at" to now)
+            put("chats", "id" to "ch1", "family_id" to "f-kid", "kind" to "FAMILY", "title" to "", "members" to "$kidUid,$parUid", "epoch" to 1, "created_by" to parUid, "last_message_at" to 0)
+            put("budget_entries", "id" to "b1", "family_id" to "f-kid", "kind" to "EXPENSE", "amount" to 77.5, "category" to "food", "note" to "סוד", "date" to now, "created_by" to parUid)
+        }
+    }
+
+    private lateinit var srv: Server
+    @Before fun setUp() = runBlocking<Unit> {
+        MainActivity.pendingRoute.value = null; MainActivity.focus.value = null
+        com.rimon.smartfamily.security.Sensitive.allowCaptureForTests = true
+        srv = Server(); c.forgetFamily(); c.api.testServer = srv::answer
+        c.settings.setLastSeenVersion(BuildConfig.VERSION_NAME); c.settings.setUpdateChecks(false); c.settings.setAppLock(false); c.settings.setRepairedV201()
+    }
+    @After fun tearDown() = runBlocking<Unit> { c.forgetFamily(); c.api.testServer = null; c.settings.setOnboardingDone(true) }
+
+    private fun s(id: Int, vararg a: Any) = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale("iw")) }).getString(id, *a)
+    private fun tag(t: String) = runCatching { compose.onAllNodesWithTag(t, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+    private fun text(t: String) = runCatching { compose.onAllNodesWithText(t, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+    private fun wait(what: String, ms: Long = 20_000, ok: () -> Boolean) = try { compose.waitUntil(ms) { ok() } } catch (e: Throwable) { shot("failed"); throw AssertionError("waited for: $what", e) }
+    private fun shot(n: String) {
+        runCatching { compose.waitForIdle() }; Thread.sleep(800)
+        val dir = File(ctx.getExternalFilesDir(null), "screens").apply { mkdirs() }
+        inst.uiAutomation.takeScreenshot()?.let { b -> File(dir, "v32_$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) } }
+    }
+    private fun shell(cmd: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes().decodeToString() }
+    private fun toChoice() {
+        wait("language") { text("עברית") }; compose.onAllNodesWithText("עברית").onFirst().performClick()
+        wait("the choice") { tag("onb_child") }
+    }
+    private fun connect() { toChoice(); compose.onNodeWithTag("onb_child").performScrollTo().performClick(); wait("code") { tag("join_code") }
+        compose.onNodeWithTag("join_code").performTextInput("GOODCODE"); compose.onNodeWithTag("join_send").performScrollTo().performClick(); wait("connected") { tag("join_enter") } }
+
+    /** No email: a wrong code, an old code and no network are all said in words; the right code opens the children's screens. */
+    @Test fun a1_childConnects() { srv.family(); ActivityScenario.launch(MainActivity::class.java).use {
+        toChoice(); shot("01_choice"); compose.onNodeWithTag("onb_child").performScrollTo().performClick()
+        wait("code") { tag("join_code") }; shot("02_child_code"); assertFalse("an email is asked", tag("join_email"))
+        fun send(code: String) { compose.onNodeWithTag("join_code").performTextClearance(); compose.onNodeWithTag("join_code").performTextInput(code); compose.onNodeWithTag("join_send").performScrollTo().performClick() }
+        send("BADCODE1"); wait("wrong code") { text(s(R.string.jn_err_code)) }; shot("03_wrong_code")
+        send("OLDCODE2"); wait("old code") { text(s(R.string.jn_err_expired)) }
+        srv.offline = true; send("GOODCODE"); wait("offline") { text(s(R.string.jn_err_offline)) }
+        srv.offline = false; compose.onNodeWithTag("join_retry").performScrollTo().performClick(); wait("connected") { tag("join_enter") }; shot("04_connected")
+        compose.onNodeWithTag("join_enter").performScrollTo().performClick()
+        wait("the chat first") { tag("kid_chat") }; shot("05_chat")
+        runBlocking { assertTrue("money reached the child's phone", c.db.budgetEntrys().all().isEmpty()); assertEquals(2, c.db.chores().all().size) }
+        compose.onNodeWithTag("kid_nav_tasks").performClick(); wait("chores") { tag("kid_chore") }; shot("06_tasks")
+        compose.onAllNodesWithTag("kid_done").onFirst().performClick(); wait("waiting for approval") { text(s(R.string.kd_wait_approval)) }; shot("07_task_done")
+        compose.onNodeWithTag("kid_nav_routine").performClick(); wait("routine") { tag("kid_step_done") }; shot("08_routine")
+        repeat(3) { wait("step") { tag("kid_step_done") }; compose.onNodeWithTag("kid_step_done").performScrollTo().performClick(); Thread.sleep(700) }
+        wait("all done") { text(s(R.string.kids_all_done)) }; shot("09_routine_done")
+        compose.onNodeWithTag("kid_nav_calendar").performClick(); wait("calendar") { text("חוג כדורסל") }; shot("10_calendar")
+        compose.onNodeWithTag("kid_nav_shopping").performClick(); wait("shopping") { tag("kid_shop_input") }
+        compose.onNodeWithTag("kid_shop_input").performTextInput("גלידה"); compose.onNodeWithTag("kid_shop_go").performClick(); wait("my request") { tag("kid_request") }; androidx.test.espresso.Espresso.closeSoftKeyboard(); shot("11_shopping")
+        wait("the bar") { tag("kid_avatar") }; compose.onNodeWithTag("kid_avatar").performClick(); wait("look") { tag("avatar_dino") }; compose.onNodeWithTag("avatar_dino").performClick(); compose.onNodeWithTag("color_teal").performScrollTo().performClick(); shot("12_look")
+        runBlocking { val k = c.db.kidProfiles().get("m-kid")!!; assertEquals("teal dino", "${k.color} ${k.avatar}") }
+        assertTrue(srv.asked.any { it.endsWith("set_my_look") })
+        compose.onNodeWithTag("kid_nav_chat").performClick(); wait("chat") { tag("kid_chat") }; compose.onNodeWithTag("kid_chat").performClick(); wait("inside") { tag("kid_chat_input") }; shot("13_chat_inside")
+    } }
+
+    /** The parents change things from afar while the tablet is open; closed information leaves the tablet; then it is disconnected. */
+    @Test fun a2_parentsDecideFromAfar() { srv.family(); ActivityScenario.launch(MainActivity::class.java).use {
+        connect(); compose.onNodeWithTag("join_enter").performScrollTo().performClick(); wait("chat") { tag("kid_chat") }
+        srv.put("kid_profiles", "id" to "m-kid", "modules" to "chat,calendar,recipes", "nav_order" to "calendar,chat,tasks,routine,shopping", "first_screen" to "calendar")
+        runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow(); assertTrue("closed chores stay on the tablet", c.db.chores().all().isEmpty() && c.db.shoppingEmpty()) }
+        wait("the bar follows") { !tag("kid_nav_tasks") && tag("kid_nav_more") }; assertFalse(tag("kid_nav_shopping"))
+        compose.onNodeWithTag("kid_nav_more").performClick(); wait("recipes") { tag("kid_open_recipes") }; shot("20_more"); assertFalse(tag("kid_open_budget"))
+        // a widget asks for something closed: the child stays in what is open
+        MainActivity.pendingRoute.value = "budget"; wait("the first screen") { text(s(R.string.kd_calendar_title)) }
+        srv.put("kid_profiles", "id" to "m-kid", "modules" to "chat,chores,calendar"); runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow(); assertEquals("reopened chores come back", 2, c.db.chores().all().size) }
+        wait("chores again") { tag("kid_nav_tasks") }
+        srv.put("kid_profiles", "id" to "m-kid", "view" to "REGULAR"); runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow() }
+        wait("regular screens") { tag("nav_chat") && tag("nav_tasks") }; shot("21_regular"); assertFalse("an empty area is shown", tag("nav_money") || tag("nav_food") || tag("nav_home"))
+        compose.onNodeWithTag("nav_chat").performClick(); compose.waitForIdle(); shot("22_regular_chat")
+        srv.put("kid_profiles", "id" to "m-kid", "view" to "KID"); runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow() }; wait("children's screens again") { tag("kid_nav_chat") }
+        // no network: nothing is forgotten
+        srv.offline = true; runBlocking { c.sync.syncNow(); assertTrue(c.settings.current().childDevice) }; srv.offline = false
+        srv.live = false; runBlocking { c.sync.syncNow(); assertTrue("the family's information stayed", c.db.families().all().isEmpty() && c.db.chores().all().isEmpty()); assertFalse(c.api.isSignedIn) }
+        wait("back to the start") { text("עברית") }
+    } }
+
+    /** An adult: every stage is visible — confirm the email, the code, waiting, approved. */
+    @Test fun b1_adultJoins() { srv.family(); srv.kid = false; srv.state = null; srv.me = parUid; ActivityScenario.launch(MainActivity::class.java).use {
+        toChoice(); compose.onNodeWithText(s(R.string.onb_join_title)).performClick()
+        wait("name") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }; compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("דנה"); compose.onNodeWithText(s(R.string.next)).performClick()
+        wait("account") { tag("join_email") }; shot("30_account")
+        compose.onNodeWithTag("join_email").performTextInput("dana@example.com"); compose.onNodeWithTag("join_password").performTextInput("Blue-Kettle-49-river"); compose.onNodeWithTag("join_account").performScrollTo().performClick()
+        wait("check your email") { tag("join_confirmed") && text("dana@example.com") }; shot("31_check_email")
+        compose.onNodeWithTag("join_confirmed").performScrollTo().performClick(); wait("not yet") { text(s(R.string.jn_not_yet)) }; shot("32_not_yet")
+        srv.confirmed = true; compose.onNodeWithTag("join_confirmed").performScrollTo().performClick(); wait("code") { tag("join_code") }; shot("33_code")
+        compose.onNodeWithTag("join_code").performTextInput("BADCODE1"); compose.onNodeWithTag("join_send").performScrollTo().performClick(); wait("wrong") { text(s(R.string.jn_err_code)) }
+        compose.onNodeWithTag("join_code").performTextClearance(); compose.onNodeWithTag("join_code").performTextInput("JOINCODE"); compose.onNodeWithTag("join_send").performScrollTo().performClick()
+        wait("waiting") { text(s(R.string.jn_wait_title)) }; shot("34_waiting")
+        it.recreate(); wait("still waiting after a restart") { text(s(R.string.jn_wait_title)) }
+        srv.state = "ACTIVE"; wait("approved") { tag("join_enter") }; shot("35_joined"); compose.onNodeWithTag("join_enter").performScrollTo().performClick(); wait("the app") { tag("nav_home") }
+    } }
+
+    /** The parent's phone: the child's row, the code with its live status, the switches, a request to join. */
+    @Test fun c1_parentsPhone() {
+        srv.family(); srv.kid = false; srv.me = parUid; srv.confirmed = true
+        srv.put("family_members", "id" to "m-kid", "user_id" to "child-$kidUid"); srv.put("chores", "id" to "c1", "assignee" to "child-$kidUid")
+        srv.put("family_members", "id" to "m-new", "family_id" to "f-kid", "user_id" to "u-new", "display_name" to "רותי", "role" to "ADMIN", "status" to "PENDING", "joined_at" to 1)
+        runBlocking { c.api.signIn("dana@example.com", "x"); c.settings.setUserId(parUid); c.settings.setActiveFamily("f-kid"); c.sync.syncNow().getOrThrow(); c.settings.setOnboardingDone(true) }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            wait("someone asks to join") { tag("pending_join") }; shot("40_request")
+            compose.onAllNodesWithText(s(R.string.family_approve)).onFirst().performClick(); wait("approved") { !tag("pending_join") }
+            MainActivity.pendingRoute.value = "family/f-kid"; wait("family") { tag("kid_control") }; shot("41_family")
+            compose.onNodeWithTag("kid_connect").performScrollTo().performClick(); wait("code") { tag("kid_code") }; shot("42_code")
+            // the tablet used the code: the server moved the profile to its own account
+            srv.put("family_members", "id" to "m-kid", "user_id" to kidUid); srv.devices = 1
+            wait("connected", 30_000) { text(s(R.string.kp_connected, "נועה")) }; shot("43_connected")
+            wait("chores follow the new account", 30_000) { runBlocking { c.db.chores().get("c1")!!.assignee == kidUid && c.db.members().get("m-kid")!!.userId == kidUid } }
+            compose.onNodeWithText(s(R.string.ok)).performClick(); compose.onNodeWithTag("kid_control").performScrollTo().performClick(); wait("what is open") { tag("kid_control_list") && tag("open_chat") }; shot("44_control")
+            compose.onNodeWithTag("open_shopping").let { n -> compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_shopping")); n.performClick() }
+            wait("closed") { runBlocking { "shopping" !in c.db.kidProfiles().get("m-kid")!!.modules } }
+            compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_budget")); shot("45_control_more")
+        }
+    }
+
+    /** A 10-inch tablet, lying down: the tabs move to the side and the cards sit next to each other. */
+    @Test fun d1_tablet() { srv.family(); try {
+        shell("wm size 2560x1600"); shell("wm density 320"); Thread.sleep(2500)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            connect(); compose.onNodeWithTag("join_enter").performScrollTo().performClick(); wait("chat") { tag("kid_chat") }; shot("50_tablet_chat")
+            compose.onNodeWithTag("kid_nav_tasks").performScrollTo().performClick(); wait("chores") { tag("kid_chore") }; shot("51_tablet_tasks")
+            compose.onNodeWithTag("kid_nav_calendar").performScrollTo().performClick(); wait("calendar") { text("חוג כדורסל") }; shot("52_tablet_calendar")
+            compose.onNodeWithTag("kid_nav_shopping").performScrollTo().performClick(); wait("shopping") { tag("kid_shop_input") }; shot("53_tablet_shopping")
+        }
+    } finally { shell("wm size reset"); shell("wm density reset"); Thread.sleep(2500) } }
+
+    /** The phones synced without a stop: sharing the chat keys asked for a sync even when no key was added. */
+    @Test fun e1_sharingKeysAsksForNothing() = runBlocking {
+        var asked = 0
+        val repo = ChatRepository(c.db, c.chatCrypto, c.api) { asked++ }
+        repo.ensureMyKey("f-x", "u1"); val chat: ChatEntity = repo.createChat("f-x", "u1", "GROUP", "x", listOf("u1"))
+        asked = 0; repeat(5) { repo.shareKeys(chat) }
+        assertEquals("syncs asked for with nothing to send", 0, asked)
+        c.db.userKeys().upsert(com.rimon.smartfamily.data.db.UserKeyEntity(id = "d2|f-x", familyId = "f-x", userId = "u1", deviceId = "d2", publicKeyset = c.chatCrypto.publicKeyset(), fingerprint = "f"))
+        repo.shareKeys(chat); assertEquals("a new device gets its key", 1, asked); repo.shareKeys(chat); assertEquals(1, asked)
+    }
+}
+
+private suspend fun com.rimon.smartfamily.data.db.AppDatabase.shoppingEmpty() = lists().all().isEmpty() && listItems().dirty().isEmpty()

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.rimon.smartfamily.data.db.AppDatabase
 import com.rimon.smartfamily.data.db.FamilyEntity
 import com.rimon.smartfamily.data.db.InviteEntity
+import com.rimon.smartfamily.data.db.KidProfileEntity
 import com.rimon.smartfamily.data.db.MemberEntity
 import com.rimon.smartfamily.data.db.ModuleSettingEntity
 import com.rimon.smartfamily.data.db.ProfileEntity
@@ -135,18 +136,28 @@ class FamilyRepository(
         onLocalChange()
     }
 
-    /** Adds a child profile managed by a parent, without an email (FAM-7). */
-    suspend fun addManagedChild(familyId: String, name: String) {
+    fun observeKid(memberId: String): Flow<KidProfileEntity?> = db.kidProfiles().observeOne(memberId)
+    suspend fun kid(memberId: String, familyId: String) = db.kidProfiles().get(memberId) ?: KidProfileEntity(id = memberId, familyId = familyId)
+    suspend fun saveKid(k: KidProfileEntity) {
+        db.kidProfiles().upsert(k.copy(updatedAt = now(), deletedAt = null, dirty = true))
+        onLocalChange()
+    }
+
+    /** Adds a child profile managed by a parent, without an email (FAM-7). Returns the profile's id. */
+    suspend fun addManagedChild(familyId: String, name: String): String {
+        val id = UUID.randomUUID().toString()
         db.members().upsert(
             MemberEntity(
-                id = UUID.randomUUID().toString(),
+                id = id,
                 familyId = familyId,
                 userId = "child-" + UUID.randomUUID().toString(),
                 displayName = name.trim(),
                 role = Role.CHILD.name,
             )
         )
+        db.kidProfiles().upsert(KidProfileEntity(id = id, familyId = familyId))
         onLocalChange()
+        return id
     }
 
     fun observeInvites(familyId: String) = db.invites().observeActive(familyId, now())
@@ -173,8 +184,14 @@ class FamilyRepository(
 
     /** 0.9: in a family that only shares with us, the modules are the ones it shared. */
     fun observeModules(familyId: String, userId: String): Flow<List<ModuleState>> =
-        combine(db.members().observeMembership(familyId, userId), db.familyShares().observeSharedToMe(familyId, userId), modulesOf(familyId, userId)) { me, shares, own ->
-            if (me != null || shares.isEmpty()) own
+        combine(db.members().observeMembership(familyId, userId), db.familyShares().observeSharedToMe(familyId, userId), modulesOf(familyId, userId),
+            db.kidProfiles().observeForFamily(familyId)) { me, shares, own, kids ->
+            if (me?.role == Role.CHILD.name) {
+                // 3.2: the parents decide for a child; the child's own switches do not count
+                val open = com.rimon.smartfamily.model.KidAccess.modulesOf((kids.firstOrNull { it.id == me.id } ?: KidProfileEntity(id = me.id, familyId = familyId)).modules)
+                own.map { it.copy(userEnabled = it.module in open) }
+            }
+            else if (me != null || shares.isEmpty()) own
             else AppModule.entries.map { m -> ModuleState(m, shares.any { it.module == m.key }, true) }
         }
 

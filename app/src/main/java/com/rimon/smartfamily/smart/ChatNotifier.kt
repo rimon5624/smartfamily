@@ -67,16 +67,16 @@ object ChatNotifier {
     }
 
     /** A single plain notification on the chat channel (used by the notification check). */
-    fun showText(context: Context, title: String, text: String) {
+    fun showText(context: Context, title: String, text: String, id: Int = 3002, route: String? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_title), NotificationManager.IMPORTANCE_HIGH))
-        val open = PendingIntent.getActivity(context, 4, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(context, 4 + id - 3002, Intent(context, MainActivity::class.java).apply { if (route != null) { putExtra(MainActivity.EXTRA_ROUTE, route); addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
             .setContentIntent(open).setAutoCancel(true).build()
-        runCatching { NotificationManagerCompat.from(context).notify(3002, n) }
+        runCatching { NotificationManagerCompat.from(context).notify(id, n) }
     }
     /** Whether the chat channel was turned off by the user in the system settings. */
     fun channelBlocked(context: Context): Boolean {

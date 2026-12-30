@@ -124,7 +124,7 @@ import java.util.Locale
 private val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🙏", "✅")
 
 @Composable
-private fun chatTitle(chat: ChatEntity, members: List<MemberEntity>, me: String): String = when (chat.kind) {
+internal fun chatTitle(chat: ChatEntity, members: List<MemberEntity>, me: String): String = when (chat.kind) {
     "FAMILY" -> stringResource(R.string.chat_family)
     "DIRECT" -> chat.members.split(',').firstOrNull { it != me }?.let { id -> members.firstOrNull { it.userId == id }?.displayName } ?: chat.title
     else -> chat.title
@@ -612,7 +612,7 @@ private fun MessageBubble(
 }
 
 @Composable
-private fun ImageContent(vm: ChatViewModel, m: ShownMessage) {
+internal fun ImageContent(vm: ChatViewModel, m: ShownMessage) {
     val context = LocalContext.current
     val file by produceState<File?>(null, m.entity.id) { value = vm.media(m) }
     val bmp = remember(file) { file?.let { f -> runCatching { BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull() } }
@@ -624,7 +624,7 @@ private fun ImageContent(vm: ChatViewModel, m: ShownMessage) {
 }
 
 @Composable
-private fun FileContent(vm: ChatViewModel, m: ShownMessage) {
+internal fun FileContent(vm: ChatViewModel, m: ShownMessage) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -635,7 +635,7 @@ private fun FileContent(vm: ChatViewModel, m: ShownMessage) {
 }
 
 @Composable
-private fun VoiceContent(vm: ChatViewModel, m: ShownMessage, transcript: String?) {
+internal fun VoiceContent(vm: ChatViewModel, m: ShownMessage, transcript: String?) {
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     DisposableEffect(m.entity.id) { onDispose { player?.release(); player = null } }
@@ -784,7 +784,7 @@ private fun CardPickerDialog(vm: ChatViewModel, chat: ChatEntity, viewer: Viewer
 
 /** A poll message: vote right in the chat; results update for everyone as votes sync. */
 @Composable
-private fun PollContent(
+internal fun PollContent(
     vm: ChatViewModel, viewer: Viewer, poll: com.rimon.smartfamily.data.db.PollEntity?, votes: List<com.rimon.smartfamily.data.db.PollVoteEntity>,
     names: Map<String, String>, title: String, onOpenRoute: (String) -> Unit,
 ) {

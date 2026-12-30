@@ -376,3 +376,7 @@ interface IncomeSourceDao : IncomeSourceDaoBase {
     @Query("SELECT * FROM income_sources WHERE deletedAt IS NULL AND active = 1")
     suspend fun allActive(): List<IncomeSourceEntity>
 }
+
+// ---------- 3.2 children ----------
+@Dao
+interface KidProfileDao : KidProfileDaoBase
