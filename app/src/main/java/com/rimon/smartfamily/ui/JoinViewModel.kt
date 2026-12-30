@@ -76,7 +76,7 @@ class JoinViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- a child's tablet ----------
 
-    fun connectChild(raw: String) = run({ connectChild(raw) }) {
+    fun connectChild(raw: String): Unit = run({ connectChild(raw) }) {
         val code = raw.trim().removePrefix(CHILD_QR).filter { it.isLetterOrDigit() }.uppercase()
         if (raw.trim().startsWith(JOIN_QR)) { set { it.copy(error = R.string.jn_err_adult_code) }; return@run }
         step(0)
@@ -104,7 +104,7 @@ class JoinViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- an adult with an account ----------
 
-    fun signIn(email: String, pass: String) = run({ signIn(email, pass) }) {
+    fun signIn(email: String, pass: String): Unit = run({ signIn(email, pass) }) {
         step(0); password = pass
         val s = try { c.api.signIn(email.trim(), pass) } catch (e: SupabaseException) {
             if (e.reason == "email_not_confirmed" || e.message.orEmpty().contains("not confirmed", true)) {
@@ -117,7 +117,7 @@ class JoinViewModel(app: Application) : AndroidViewModel(app) {
         signedIn(s.user?.id, email.trim())
     }
 
-    fun signUp(email: String, pass: String) = run({ signUp(email, pass) }) {
+    fun signUp(email: String, pass: String): Unit = run({ signUp(email, pass) }) {
         step(0); password = pass
         val (s, known) = c.api.signUpState(email.trim(), pass)
         when {
@@ -133,7 +133,7 @@ class JoinViewModel(app: Application) : AndroidViewModel(app) {
     val canCheckEmail: Boolean get() = password.isNotEmpty()
     /** After the link in the email was opened ("I confirmed", or on coming back to the app). */
     fun checkEmail() { if (password.isNotEmpty()) signIn(_state.value.email, password) else editEmail() }
-    fun resend() = run({ resend() }) {
+    fun resend(): Unit = run({ resend() }) {
         c.api.resendConfirmation(_state.value.email)
         set { it.copy(resendAt = System.currentTimeMillis() + 60_000, note = R.string.jn_resent) }
     }
@@ -161,7 +161,7 @@ class JoinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sendCode(raw: String) = run({ sendCode(raw) }) {
+    fun sendCode(raw: String): Unit = run({ sendCode(raw) }) {
         if (raw.trim().startsWith(CHILD_QR)) { set { it.copy(error = R.string.jn_err_child_code) }; return@run }
         step(1)
         val code = raw.trim().removePrefix(JOIN_QR).filter { it.isLetterOrDigit() }.uppercase()

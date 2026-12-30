@@ -170,7 +170,7 @@ class V32Test {
         wait("all done") { text(s(R.string.kids_all_done)) }; shot("09_routine_done")
         compose.onNodeWithTag("kid_nav_calendar").performClick(); wait("calendar") { text("חוג כדורסל") }; shot("10_calendar")
         compose.onNodeWithTag("kid_nav_shopping").performClick(); wait("shopping") { tag("kid_shop_input") }
-        compose.onNodeWithTag("kid_shop_input").performTextInput("גלידה"); compose.onNodeWithTag("kid_shop_go").performClick(); wait("my request") { tag("kid_request") }; androidx.test.espresso.Espresso.closeSoftKeyboard(); shot("11_shopping")
+        compose.onNodeWithTag("kid_shop_input").performTextInput("גלידה"); compose.onNodeWithTag("kid_shop_go").performClick(); wait("my request") { tag("kid_request") }; shell("input keyevent 111"); shot("11_shopping")
         wait("the bar") { tag("kid_avatar") }; compose.onNodeWithTag("kid_avatar").performClick(); wait("look") { tag("avatar_dino") }; compose.onNodeWithTag("avatar_dino").performClick(); compose.onNodeWithTag("color_teal").performScrollTo().performClick(); shot("12_look")
         runBlocking { val k = c.db.kidProfiles().get("m-kid")!!; assertEquals("teal dino", "${k.color} ${k.avatar}") }
         assertTrue(srv.asked.any { it.endsWith("set_my_look") })
