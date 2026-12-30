@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -123,7 +122,7 @@ fun rememberSpeaker(): Speaker {
 }
 
 @Composable
-fun SayButton(s: Speaker, text: String) { if (LocalKid.current?.small == true) IconButton(onClick = { s.say(text) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, stringResource(R.string.kd_read_aloud)) } }
+fun SayButton(s: Speaker, text: String) { if (LocalKid.current?.small == true) IconButton(onClick = { s.say(text) }) { val l = stringResource(R.string.kd_read_aloud); Text("🔊", fontSize = 24.sp, modifier = Modifier.semantics { contentDescription = l }) } }
 
 /** The top of every children's screen: what this is, and my picture (opens "my look"). */
 @Composable
@@ -139,6 +138,12 @@ fun KidHeader(title: String, sub: String? = null, onLook: () -> Unit) {
             Box(contentAlignment = Alignment.Center) { Text(KidLook.avatar(k?.avatar ?: "star"), fontSize = 30.sp) }
         }
     }
+}
+
+/** The first letter of a person's name: a drawn face would show someone else. */
+@Composable
+fun KidLetter(name: String, size: Int = 56) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Text(name.trim().take(1), fontSize = (size / 2).sp, color = MaterialTheme.colorScheme.onPrimary) }
 }
 
 /** A round picture used on the children's cards. */
@@ -188,7 +193,7 @@ fun KidMoreScreen(on: Set<AppModule>, onLook: () -> Unit, onOpen: (AppModule) ->
 @Composable
 fun KidLookScreen(name: String, onPick: (String, String) -> Unit, onBack: () -> Unit, onParents: () -> Unit) {
     val k = LocalKid.current ?: return
-    LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.fillMaxSize().testTag("kid_look_list"), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
         item(span = full) { Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) { KidPicture(KidLook.avatar(k.avatar), 112); Text(name, style = MaterialTheme.typography.headlineMedium) } }
         item(span = full) { Text(stringResource(R.string.kd_my_picture), style = MaterialTheme.typography.titleLarge) }

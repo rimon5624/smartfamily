@@ -79,7 +79,6 @@ import java.time.LocalDate
 import java.util.Date
 
 private val STICKERS = listOf("👍", "❤️", "😂", "🎉", "😘", "🙏", "😮", "😢", "🤗", "👋")
-private val faces = listOf("🧑", "👩", "👨", "👧", "👦", "👵", "👴")
 
 // ---------------- chat ----------------
 
@@ -107,7 +106,7 @@ fun KidChatListScreen(vm: ChatViewModel, viewer: Viewer, onLook: () -> Unit, onO
                 val title = chatTitle(chat, people, viewer.userId)
                 KidCard(onClick = { onOpen(chat.id) }, strong = unread, modifier = Modifier.testTag("kid_chat")) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        KidPicture(if (chat.kind == "FAMILY") "👨‍👩‍👧" else if (chat.kind == "DIRECT") faces[Math.floorMod(title.hashCode(), faces.size)] else "💬", 60)
+                        if (chat.kind == "DIRECT") KidLetter(title, 60) else KidPicture(if (chat.kind == "FAMILY") "👨‍👩‍👧" else "💬", 60)
                         Column(Modifier.weight(1f)) {
                             Text(title, style = MaterialTheme.typography.titleLarge)
                             Text(preview.ifBlank { stringResource(R.string.kd_chat_first) }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -119,7 +118,7 @@ fun KidChatListScreen(vm: ChatViewModel, viewer: Viewer, onLook: () -> Unit, onO
             if (others.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(R.string.kd_write_to), style = MaterialTheme.typography.titleLarge) }
             items(others, key = { "p" + it.id }) { p ->
                 KidCard(onClick = { vm.createChat(viewer.familyId, p.displayName, listOf(p.userId), true) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { KidPicture(faces[Math.floorMod(p.displayName.hashCode(), faces.size)]); Text(p.displayName, style = MaterialTheme.typography.titleLarge) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { KidLetter(p.displayName); Text(p.displayName, style = MaterialTheme.typography.titleLarge) }
                 }
             }
         }
@@ -232,6 +231,12 @@ fun KidTasksScreen(vm: HomeLifeViewModel, viewer: Viewer, onLook: () -> Unit) {
     val whole: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
     @Composable fun row(ch: com.rimon.smartfamily.data.db.ChoreEntity) = KidCard(modifier = Modifier.testTag("kid_chore")) {
+        // on a phone the button gets its own line, so the words are not cut
+        val side = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+        val button: @Composable (Modifier) -> Unit = { m ->
+            Button(onClick = { vm.complete(ch, viewer.userId, needsApproval = true); party++ }, modifier = m.heightIn(min = 56.dp).testTag("kid_done")) { Text(stringResource(R.string.kd_did_it), style = MaterialTheme.typography.titleMedium) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             KidPicture(KidLook.chorePicture(ch.title))
             Column(Modifier.weight(1f)) {
@@ -239,7 +244,9 @@ fun KidTasksScreen(vm: HomeLifeViewModel, viewer: Viewer, onLook: () -> Unit) {
                 if (ch.points > 0) Text("⭐ " + stringResource(R.string.kd_points, ch.points), style = MaterialTheme.typography.bodyLarge)
             }
             SayButton(speaker, ch.title)
-            Button(onClick = { vm.complete(ch, viewer.userId, needsApproval = true); party++ }, modifier = Modifier.heightIn(min = 56.dp).testTag("kid_done")) { Text(stringResource(R.string.kd_did_it), style = MaterialTheme.typography.titleMedium) }
+            if (side) button(Modifier)
+        }
+        if (!side) button(Modifier.fillMaxWidth())
         }
     }
 
@@ -345,7 +352,8 @@ fun KidCalendarScreen(vm: HomeLifeViewModel, viewer: Viewer, city: String, onLoo
     val ahead = remember(dates, today, city) {
         val b = dates.filter { it.deletedAt == null && it.type != "YAHRZEIT" }.flatMap { d -> vm.dateOccurrences(d, today.plusDays(2), today.plusDays(90)).take(1).map { Triple(it.first, if (d.type == "BIRTHDAY") "🎂" else "💛", d.title) } }
         val seen = HashSet<String>()
-        val h = (2L..90L).flatMap { n -> val d = today.plusDays(n); JewishDays.info(d, z).let { i -> if (i.fast) emptyList() else i.holidays.filter { seen.add(it) }.take(1).map { Triple(d, "✨", it) } } }
+        val skip = listOf("ראש חודש", "שקלים", "זכור", "פרה", "החודש", "Rosh Chodesh")   // a child waits for the holidays themselves
+        val h = (2L..90L).flatMap { n -> val d = today.plusDays(n); JewishDays.info(d, z).let { i -> if (i.fast) emptyList() else i.holidays.filter { t -> skip.none { it in t } && seen.add(t) }.take(1).map { Triple(d, "✨", it) } } }
         (b + h).sortedBy { it.first }.take(8)
     }
     Column(Modifier.fillMaxSize()) {
@@ -389,7 +397,7 @@ fun KidShoppingScreen(vm: ShoppingViewModel, viewer: Viewer, hebrew: Boolean, on
         if (list == null) { KidEmpty("🛒", stringResource(R.string.kd_shop_none)); return@Column }
         val items by remember(list.id) { vm.items(list.id) }.collectAsState(initial = emptyList())
         val mine = items.filter { it.addedBy == viewer.userId && it.deletedAt == null }.sortedByDescending { it.createdAt }.take(12)
-        LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(90.dp), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val whole: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             item(span = whole) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

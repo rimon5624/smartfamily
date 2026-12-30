@@ -2441,7 +2441,7 @@
     <string name="jn_done_family">The family: %1$s</string>
     <string name="jn_start">Let\'s start</string>
     <string name="jn_wait_title">The request was sent</string>
-    <string name="jn_wait_body">Waiting for a manager of the family %1$s to approve. They got a message, and the approval is on their home screen.</string>
+    <string name="jn_wait_body">The family: %1$s. Its managers got a message, and the approval waits on their home screen.</string>
     <string name="jn_wait_close">You can close the app. This screen continues from the same place.</string>
     <string name="jn_other_code">Another invitation code</string>
     <string name="jn_declined_title">The request was not approved</string>

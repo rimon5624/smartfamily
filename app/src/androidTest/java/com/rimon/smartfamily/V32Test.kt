@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -171,7 +172,7 @@ class V32Test {
         compose.onNodeWithTag("kid_nav_calendar").performClick(); wait("calendar") { text("חוג כדורסל") }; shot("10_calendar")
         compose.onNodeWithTag("kid_nav_shopping").performClick(); wait("shopping") { tag("kid_shop_input") }
         compose.onNodeWithTag("kid_shop_input").performTextInput("גלידה"); compose.onNodeWithTag("kid_shop_go").performClick(); wait("my request") { tag("kid_request") }; shell("input keyevent 111"); shot("11_shopping")
-        wait("the bar") { tag("kid_avatar") }; compose.onNodeWithTag("kid_avatar").performClick(); wait("look") { tag("avatar_dino") }; compose.onNodeWithTag("avatar_dino").performClick(); compose.onNodeWithTag("color_teal").performScrollTo().performClick(); shot("12_look")
+        wait("the bar") { tag("kid_avatar") }; compose.onNodeWithTag("kid_avatar").performClick(); wait("look") { tag("avatar_dino") }; compose.onNodeWithTag("avatar_dino").performClick(); shot("12_look"); compose.onNodeWithTag("kid_look_list").performScrollToNode(hasTestTag("color_teal")); compose.onNodeWithTag("color_teal").performClick(); wait("teal") { runBlocking { c.db.kidProfiles().get("m-kid")!!.color == "teal" } }; shot("12b_look")
         runBlocking { val k = c.db.kidProfiles().get("m-kid")!!; assertEquals("teal dino", "${k.color} ${k.avatar}") }
         assertTrue(srv.asked.any { it.endsWith("set_my_look") })
         compose.onNodeWithTag("kid_nav_chat").performClick(); wait("chat") { tag("kid_chat") }; compose.onNodeWithTag("kid_chat").performClick(); wait("inside") { tag("kid_chat_input") }; shot("13_chat_inside")
@@ -230,7 +231,7 @@ class V32Test {
             wait("connected", 30_000) { text(s(R.string.kp_connected, "נועה")) }; shot("43_connected")
             wait("chores follow the new account", 30_000) { runBlocking { c.db.chores().get("c1")!!.assignee == kidUid && c.db.members().get("m-kid")!!.userId == kidUid } }
             compose.onNodeWithText(s(R.string.ok)).performClick(); compose.onNodeWithTag("kid_control").performScrollTo().performClick(); wait("what is open") { tag("kid_control_list") && tag("open_chat") }; shot("44_control")
-            compose.onNodeWithTag("open_shopping").let { n -> compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_shopping")); n.performClick() }
+            compose.onNodeWithTag("open_shopping").let { n -> compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_shopping")); n.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
             wait("closed") { runBlocking { "shopping" !in c.db.kidProfiles().get("m-kid")!!.modules } }
             compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_budget")); shot("45_control_more")
         }

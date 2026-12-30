@@ -2437,7 +2437,7 @@
     <string name="jn_done_family">המשפחה: %1$s</string>
     <string name="jn_start">מתחילים</string>
     <string name="jn_wait_title">הבקשה נשלחה</string>
-    <string name="jn_wait_body">מחכים שמנהל/ת המשפחה %1$s יאשרו. הם קיבלו הודעה, והאישור נמצא במסך הבית שלהם.</string>
+    <string name="jn_wait_body">המשפחה: %1$s. המנהלים קיבלו הודעה, והאישור מחכה להם במסך הבית.</string>
     <string name="jn_wait_close">אפשר לסגור את האפליקציה. המסך הזה ימשיך מאותו מקום.</string>
     <string name="jn_other_code">קוד הזמנה אחר</string>
     <string name="jn_declined_title">הבקשה לא אושרה</string>
