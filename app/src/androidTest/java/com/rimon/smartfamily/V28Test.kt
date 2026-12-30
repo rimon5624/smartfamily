@@ -89,7 +89,8 @@ class V28Test {
     // ------------------------------------------------------------------ reminders
     @Test fun hebrewBirthdayIsRemindedOnce() = runBlocking {
         val today = LocalDate.now(il)
-        val h = Zmanim.toHebrew(Date(), false)
+        // the day in Israel, also when the emulator (UTC) is still on the day before
+        val h = Zmanim.toHebrew(Date.from(today.atTime(12, 0).atZone(il).toInstant()), false)
         c.db.familyDates().upsert(FamilyDateEntity(id = "v28-heb", familyId = fam, title = "יום הולדת בדיקה", hebrewDay = h.day, hebrewMonth = h.month, hebrewYear = h.year - 10,
             gregorian = today.minusYears(10).minusDays(40).toString(), drive = "BOTH", remindDays = "0"))
         try {
