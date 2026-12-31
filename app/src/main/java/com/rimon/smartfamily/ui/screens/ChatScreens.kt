@@ -310,7 +310,8 @@ fun ChatScreen(vm: ChatViewModel, viewer: Viewer, chatId: String, onBack: () -> 
         if (cutoff > 0) messages.filter { it.entity.sentAt < cutoff && it.entity.senderId == viewer.userId && it.entity.ciphertext.isNotEmpty() }
             .forEach { vm.delete(it.entity) }
     }
-    val visible = messages.filter { it.entity.sentAt >= cutoff }.filter { m ->
+    val hasBefore = messages.any { it.before && it.entity.sentAt >= cutoff }
+    val visible = messages.filter { it.entity.sentAt >= cutoff && !it.before }.filter { m ->
         query.isBlank() || (m.payload?.text?.contains(query, ignoreCase = true) == true) ||
             (m.payload?.transcript?.contains(query, ignoreCase = true) == true) || (transcripts[m.entity.id]?.contains(query, true) == true)
     }
@@ -358,6 +359,7 @@ fun ChatScreen(vm: ChatViewModel, viewer: Viewer, chatId: String, onBack: () -> 
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hasBefore) item(key = "before") { BeforeRow() }
                 items(visible, key = { it.entity.id }) { m ->
                     val mine = m.entity.senderId == viewer.userId
                     val readByAll = mine && others.isNotEmpty() && others.all { u -> reads.any { it.userId == u && it.lastReadAt >= m.entity.sentAt } }
@@ -812,4 +814,11 @@ internal fun PollContent(
             TextButton(onClick = { onOpenRoute("polls") }) { Text(stringResource(R.string.poll_more)) }
         }
     }
+}
+
+/** 3.2.1: one quiet line instead of a lock on every message from before this member joined. */
+@Composable
+internal fun BeforeRow() {
+    Text(stringResource(R.string.chat_before), Modifier.fillMaxWidth().padding(12.dp).testTag("chat_before"), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }

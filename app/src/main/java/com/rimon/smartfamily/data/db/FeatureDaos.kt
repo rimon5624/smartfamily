@@ -153,6 +153,12 @@ interface ChatDao : ChatDaoBase {
 
 @Dao
 interface ChatKeyDao : ChatKeyDaoBase {
+    @Query("SELECT * FROM chat_keys WHERE chatId = :chatId AND deletedAt IS NULL")
+    suspend fun forChat(chatId: String): List<ChatKeyEntity>
+
+    @Query("SELECT epoch FROM chat_keys WHERE chatId = :chatId AND deviceId = :deviceId AND deletedAt IS NULL ORDER BY epoch")
+    fun observeEpochs(chatId: String, deviceId: String): kotlinx.coroutines.flow.Flow<List<Int>>
+
     @Query("SELECT * FROM chat_keys WHERE chatId = :chatId AND deviceId = :deviceId AND deletedAt IS NULL")
     suspend fun forDevice(chatId: String, deviceId: String): List<ChatKeyEntity>
 
@@ -162,6 +168,9 @@ interface ChatKeyDao : ChatKeyDaoBase {
 
 @Dao
 interface ChatMessageDao : ChatMessageDaoBase {
+    @Query("SELECT COUNT(*) FROM chat_messages WHERE chatId = :chatId AND epoch = :epoch AND deletedAt IS NULL")
+    suspend fun countInEpoch(chatId: String, epoch: Int): Int
+
     @Query("SELECT * FROM chat_messages WHERE chatId = :chatId AND deletedAt IS NULL ORDER BY sentAt")
     fun observeChat(chatId: String): Flow<List<ChatMessageEntity>>
 

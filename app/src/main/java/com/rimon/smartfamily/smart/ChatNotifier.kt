@@ -46,6 +46,7 @@ object ChatNotifier {
         if (Zmanim.isHolyTime(Cities.byKey(s.zmanimCity))) { if (!prefs.contains("last_notified")) prefs.edit().putLong("last_notified", since).apply(); return }
         val read = HashMap<String, Long>()
         val incoming = c.chat.incomingSince(since, s.userId).filter { it.chatId != openChatId }
+            .filter { m -> !c.chat.isBefore(m, c.db.chatKeys().forDevice(m.chatId, c.chatCrypto.deviceId).map { it.epoch }) }
             .filter { m -> m.sentAt > read.getOrPut(m.chatId) { c.db.chatReads().get("${m.chatId}|${s.userId}")?.lastReadAt ?: 0L } }
         if (incoming.isEmpty()) return
         prefs.edit().putLong("last_notified", incoming.maxOf { it.sentAt }).apply()

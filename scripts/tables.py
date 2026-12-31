@@ -446,6 +446,7 @@ TABLES = [
         ("firstScreen", "String", '"chat"'),
         ("color", "String", '"purple"'),         # chosen by the child (set_my_look)
         ("avatar", "String", '"star"'),
+        ("history", "Boolean", "false", 16),     # 3.2.1: may read chat messages from before joining
     ], indices=[]),
 ]
 

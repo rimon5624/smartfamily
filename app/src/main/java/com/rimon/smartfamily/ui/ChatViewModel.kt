@@ -72,15 +72,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     val myDevice get() = repo.myDeviceId
 
     /** Messages decrypted on the phone, re-decrypted whenever the table changes. */
-    fun shown(chatId: String): Flow<List<ShownMessage>> = repo.observeMessages(chatId).map { list ->
-        list.map { ShownMessage(it, repo.decrypt(it)) }
-    }
+    fun shown(chatId: String): Flow<List<ShownMessage>> = 
+        // a key that arrives (or is taken back) opens or closes the messages at once
+        kotlinx.coroutines.flow.combine(repo.observeMessages(chatId), repo.observeMyEpochs(chatId)) { list, epochs ->
+            repo.keepOnly(chatId, epochs)
+            list.map { m -> repo.decrypt(m).let { p -> ShownMessage(m, p, before = p == null && repo.isBefore(m, epochs)) } }
+        }
 
-    fun lastPreview(chatId: String): Flow<String> = repo.observeLast(chatId).map { m ->
+    fun lastPreview(chatId: String): Flow<String> = kotlinx.coroutines.flow.combine(repo.observeLast(chatId), repo.observeMyEpochs(chatId)) { m, epochs ->
         if (m == null) "" else {
             val p = repo.decrypt(m)
             when {
-                p == null -> getApplication<Application>().getString(R.string.chat_encrypted)
+                p == null -> getApplication<Application>().getString(if (repo.isBefore(m, epochs)) R.string.chat_before else R.string.chat_encrypted)
                 p.deleted -> getApplication<Application>().getString(R.string.chat_deleted)
                 m.kind == "voice" -> "🎤 " + getApplication<Application>().getString(R.string.chat_voice)
                 m.kind == "image" -> "📷 " + getApplication<Application>().getString(R.string.chat_photo)

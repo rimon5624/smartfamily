@@ -12,6 +12,7 @@ create table if not exists public.kid_profiles (
   first_screen text not null default 'chat',
   color text not null default 'purple',
   avatar text not null default 'star',
+  history boolean not null default false,
   updated_at bigint not null default public.sf_now_ms(),
   deleted_at bigint
 );
@@ -22,6 +23,7 @@ alter table public.kid_profiles add column if not exists nav_order text not null
 alter table public.kid_profiles add column if not exists first_screen text not null default 'chat';
 alter table public.kid_profiles add column if not exists color text not null default 'purple';
 alter table public.kid_profiles add column if not exists avatar text not null default 'star';
+alter table public.kid_profiles add column if not exists history boolean not null default false;
 create index if not exists kid_profiles_updated_idx on public.kid_profiles(updated_at);
 create index if not exists kid_profiles_family_idx on public.kid_profiles(family_id);
 drop trigger if exists sf_touch_kid_profiles on public.kid_profiles;

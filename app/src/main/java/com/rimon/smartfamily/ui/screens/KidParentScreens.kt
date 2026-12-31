@@ -218,6 +218,15 @@ fun KidControlScreen(vm: AppViewModel, familyId: String, memberId: String, onBac
                 if (tabs.isNotEmpty()) ChoiceIn(stringResource(R.string.kp_first), tabs.map { it.key to stringResource(it.title) }, (tabs.firstOrNull { it.key == k.firstScreen } ?: tabs.first()).key) { save(k.copy(firstScreen = it)) }
                 else Text(stringResource(R.string.kp_nothing_open), color = MaterialTheme.colorScheme.error)
             }
+            if (AppModule.CHAT in open) item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.kp_history), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.kp_history_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = k.history, onCheckedChange = { save(k.copy(history = it)) }, modifier = Modifier.testTag("open_history"))
+                }
+            }
             item { SectionTitle(stringResource(R.string.kp_more)) }
             val rest = AppModule.entries.filter { a -> KidTab.entries.none { it.module == a } }
             items(rest.size, key = { "m" + rest[it].key }) { i ->

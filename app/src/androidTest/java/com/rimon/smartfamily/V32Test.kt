@@ -175,7 +175,15 @@ class V32Test {
         wait("the bar") { tag("kid_avatar") }; compose.onNodeWithTag("kid_avatar").performClick(); wait("look") { tag("avatar_dino") }; compose.onNodeWithTag("avatar_dino").performClick(); shot("12_look"); compose.onNodeWithTag("kid_look_list").performScrollToNode(hasTestTag("color_teal")); compose.onNodeWithTag("color_teal").performClick(); wait("teal") { runBlocking { c.db.kidProfiles().get("m-kid")!!.color == "teal" } }; shot("12b_look")
         runBlocking { val k = c.db.kidProfiles().get("m-kid")!!; assertEquals("teal dino", "${k.color} ${k.avatar}") }
         assertTrue(srv.asked.any { it.endsWith("set_my_look") })
-        compose.onNodeWithTag("kid_nav_chat").performClick(); wait("chat") { tag("kid_chat") }; compose.onNodeWithTag("kid_chat").performClick(); wait("inside") { tag("kid_chat_input") }; shot("13_chat_inside")
+            runBlocking {
+                c.chat.ensureMyKey("f-kid", kidUid); val key = c.chatCrypto.newChatKey()
+                srv.put("chats", "id" to "ch1", "epoch" to 2)
+                srv.put("chat_keys", "id" to "ch1|${c.chatCrypto.deviceId}|2", "family_id" to "f-kid", "chat_id" to "ch1", "user_id" to kidUid, "device_id" to c.chatCrypto.deviceId, "epoch" to 2,
+                    "wrapped" to c.chatCrypto.seal(key, c.chatCrypto.publicKeyset(), "smartfamily-chat|ch1|2"))
+                repeat(2) { i -> srv.put("chat_messages", "id" to "old$i", "family_id" to "f-kid", "chat_id" to "ch1", "sender_id" to parUid, "epoch" to 1, "nonce" to "AAAA", "ciphertext" to "AAAA", "kind" to "text", "sent_at" to 1_000L + i) }
+                c.sync.syncNow().getOrThrow(); c.chat.send(c.db.chats().get("ch1")!!, kidUid, com.rimon.smartfamily.data.repo.MessagePayload(text = "שלום לכולם"), "text")
+            }
+        compose.onNodeWithTag("kid_nav_chat").performClick(); wait("chat") { tag("kid_chat") }; compose.onNodeWithTag("kid_chat").performClick(); wait("inside") { tag("kid_chat_input") }; wait("one line for the old ones") { tag("chat_before") && text("שלום לכולם") }; assertFalse(text(s(R.string.chat_encrypted))); shot("13_chat_inside")
     } }
 
     /** The parents change things from afar while the tablet is open; closed information leaves the tablet; then it is disconnected. */
@@ -233,6 +241,8 @@ class V32Test {
             compose.onNodeWithText(s(R.string.ok)).performClick(); compose.onNodeWithTag("kid_control").performScrollTo().performClick(); wait("what is open") { tag("kid_control_list") && tag("open_chat") }; shot("44_control")
             compose.onNodeWithTag("open_shopping").let { n -> compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_shopping")); n.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
             wait("closed") { runBlocking { "shopping" !in c.db.kidProfiles().get("m-kid")!!.modules } }
+            compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_history")); shot("46_history"); compose.onNodeWithTag("open_history").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            wait("older messages allowed") { runBlocking { c.db.kidProfiles().get("m-kid")!!.history } }
             compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_budget")); shot("45_control_more")
         }
     }

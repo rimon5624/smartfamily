@@ -34,7 +34,8 @@ data class MessagePayload(
 )
 
 /** A message after decryption; [payload] is null when this phone has no key for it yet. */
-data class ShownMessage(val entity: ChatMessageEntity, val payload: MessagePayload?)
+/** [before]: sent before this member joined the chat, so there is no key for it here (and none is on its way). */
+data class ShownMessage(val entity: ChatMessageEntity, val payload: MessagePayload?, val before: Boolean = false)
 
 class ChatRepository(
     private val db: AppDatabase,
@@ -109,18 +110,26 @@ class ChatRepository(
             val current = chat.members.split(',').filter { it.isNotBlank() }
             var c = chat
             if (mine != null && (chat.kind == "FAMILY" || chat.kind == "ALBUM")) {
-                val everyone = allMembers.filter { it.familyId == chat.familyId }.map { it.userId }.distinct()
+                // 3.2.1: "child-X" and "X" are the same child, before and after a tablet was connected. The members and the chats
+                // arrive separately, so for a moment they can differ — that is not somebody leaving.
+                val linked = current.filter { !it.startsWith(CHILD) }.toSet()
+                val everyone = allMembers.filter { it.familyId == chat.familyId }.map { it.userId }.distinct().map { u -> bare(u).takeIf { it in linked } ?: u }
                 val joiners = everyone - current.toSet()
                 val leavers = current - everyone.toSet()
                 val canRemove = mine.role == "OWNER" || mine.role == "ADMIN"
                 if ((joiners.isNotEmpty() || (leavers.isNotEmpty() && canRemove)) && keyFor(chat.id, chat.epoch) != null) {
-                    val target = if (canRemove) everyone else (current + joiners).distinct()
+                    val target = if (canRemove) everyone else (current.filter { c -> joiners.none { bare(it) == bare(c) } } + joiners).distinct()
                     updateMembers(chat, target)
                     c = db.chats().get(chat.id) ?: chat
                     changed = true
                 }
             }
             if (me !in c.members.split(',')) continue
+            if (mine != null && (mine.role == "OWNER" || mine.role == "ADMIN")) {
+                val kids = allMembers.filter { it.familyId == c.familyId && it.role == "CHILD" && it.userId in c.members.split(',') }
+                if (admitChildren(c, kids, mine.role == "OWNER")) { c = db.chats().get(c.id) ?: c; changed = true }
+                if (shareHistory(c, kids)) changed = true
+            }
             val key = keyFor(c.id, c.epoch) ?: continue
             val before = db.chatKeys().forEpoch(c.id, c.epoch).size
             sealFor(c, c.epoch, key, c.members.split(',').filter { it.isNotBlank() })
@@ -129,23 +138,88 @@ class ChatRepository(
         if (changed) onLocalChange()
     }
 
+    /**
+     * 3.2.1: a child's first device in the family chat. Unless the parents opened the older messages, the chat gets a new key once,
+     * so what was written before stays closed on the tablet and not only hidden. Another device of the same child changes nothing.
+     * The owner's phone does it; another manager's only when the owner's did not within two minutes, so two never do it together.
+     */
+    private suspend fun admitChildren(c: ChatEntity, kids: List<com.rimon.smartfamily.data.db.MemberEntity>, owner: Boolean): Boolean {
+        val waiting = waitingChildren(c, kids.map { it.userId })
+        val devices = db.userKeys().forUsersAny(waiting.toList())
+        if (devices.isEmpty()) return false
+        if (!owner && now() - devices.maxOf { it.updatedAt } < 120_000) return false
+        val key = keyFor(c.id, c.epoch) ?: return false
+        val members = c.members.split(',').filter { it.isNotBlank() }
+        val closed = kids.any { it.userId in waiting && db.kidProfiles().get(it.id)?.history != true }
+        if (closed && db.chatMessages().countInEpoch(c.id, c.epoch) > 0) {
+            val epoch = c.epoch + 1
+            val next = c.copy(epoch = epoch, updatedAt = now(), dirty = true)
+            db.chats().upsert(next)
+            val fresh = crypto.newChatKey().also { keyCache["${c.id}|$epoch"] = it }
+            sealFor(next, epoch, fresh, members, admit = true)
+        } else sealFor(c, c.epoch, key, members, admit = true)
+        return true
+    }
+
+    /** Children in the family chat who never had a key of it: only [admitChildren] lets them in. */
+    private suspend fun waitingChildren(c: ChatEntity, among: List<String>): Set<String> {
+        if (c.kind != "FAMILY") return emptySet()
+        val had = db.chatKeys().forChat(c.id).map { it.userId }.toSet()
+        return among.filter { it !in had && !it.startsWith(CHILD) }.toSet()
+    }
+
+    /** 3.2.1: the older keys a child may have — all of them when the parents allowed it, otherwise those the child already had on another device. */
+    private suspend fun shareHistory(c: ChatEntity, kids: List<com.rimon.smartfamily.data.db.MemberEntity>): Boolean {
+        if (c.epoch <= 1 || kids.isEmpty()) return false
+        var changed = false
+        val rows = db.chatKeys().forChat(c.id)
+        for (kid in kids) {
+            val all = db.kidProfiles().get(kid.id)?.history == true
+            for (d in db.userKeys().forUsersAny(listOf(kid.userId))) for (epoch in 1 until c.epoch) {
+                val plain = "${c.id}|${d.deviceId}|$epoch"; val extra = "$plain|h"
+                if (rows.any { it.id == plain }) continue
+                val own = rows.any { it.userId == kid.userId && it.epoch == epoch && !it.id.endsWith("|h") }
+                val given = db.chatKeys().get(extra)
+                if (own || (all && given?.deletedAt != null) || (all && given == null)) {
+                    val key = keyFor(c.id, epoch) ?: continue
+                    db.chatKeys().upsert(ChatKeyEntity(id = if (own) plain else extra, familyId = c.familyId, chatId = c.id, userId = d.userId, deviceId = d.deviceId, epoch = epoch,
+                        wrapped = crypto.seal(key, d.publicKeyset, ctx(c.id, epoch)), updatedAt = now()))
+                    changed = true
+                } else if (!all && given != null && given.deletedAt == null) {
+                    db.chatKeys().upsert(given.copy(deletedAt = now(), updatedAt = now(), dirty = true)); changed = true
+                }
+            }
+        }
+        return changed
+    }
+
+    /** The keys this device has for a chat. When older ones were taken back, they are forgotten here too. */
+    fun observeMyEpochs(chatId: String) = db.chatKeys().observeEpochs(chatId, crypto.deviceId)
+    fun keepOnly(chatId: String, epochs: List<Int>) {
+        val newest = epochs.maxOrNull() ?: return
+        keyCache.keys.filter { it.startsWith("$chatId|") }.forEach { k -> val e = k.substringAfterLast('|').toInt(); if (e < newest && e !in epochs) keyCache.remove(k) }
+    }
+    /** Sent before I joined: I have a newer key of the chat, and none for this message. */
+    fun isBefore(m: ChatMessageEntity, epochs: List<Int>) = m.epoch !in epochs && epochs.any { it > m.epoch }
+
     suspend fun createChat(familyId: String, userId: String, kind: String, title: String, memberIds: List<String>): ChatEntity {
         val members = (memberIds + userId).distinct()
         val chat = ChatEntity(id = uuid(), familyId = familyId, kind = kind, title = title, members = members.joinToString(","), epoch = 1, createdBy = userId, lastMessageAt = now())
         db.chats().upsert(chat)
         val key = crypto.newChatKey()
         keyCache["${chat.id}|1"] = key
-        sealFor(chat, 1, key, members)
+        sealFor(chat, 1, key, members, admit = true)
         onLocalChange()
         return chat
     }
 
     /** Seals a chat key to every known device of [members] that does not have it yet. */
     /** Returns whether a key was added (3.2: only then is there something to send). */
-    private suspend fun sealFor(chat: ChatEntity, epoch: Int, key: ByteArray, members: List<String>): Boolean {
+    private suspend fun sealFor(chat: ChatEntity, epoch: Int, key: ByteArray, members: List<String>, admit: Boolean = false): Boolean {
         var added = false
+        val wait = if (admit || chat.kind != "FAMILY") emptySet() else waitingChildren(chat, db.members().all().filter { it.role == "CHILD" && it.deletedAt == null }.map { it.userId })
         val have = db.chatKeys().forEpoch(chat.id, epoch).map { it.deviceId }.toSet()
-        db.userKeys().forUsersAny(members).distinctBy { it.deviceId }.filter { it.deviceId !in have }.forEach { k ->
+        db.userKeys().forUsersAny(members).distinctBy { it.deviceId }.filter { it.deviceId !in have && it.userId !in wait }.forEach { k ->
             db.chatKeys().upsert(
                 ChatKeyEntity(
                     id = "${chat.id}|${k.deviceId}|$epoch", familyId = chat.familyId, chatId = chat.id, userId = k.userId,
@@ -236,7 +310,8 @@ class ChatRepository(
 
     /** CHT-13: when someone leaves a chat, a new key is made and sealed only to the remaining members. */
     suspend fun updateMembers(chat: ChatEntity, members: List<String>) {
-        val removed = chat.members.split(',').filter { it.isNotBlank() } - members.toSet()
+        val stay = members.map { bare(it) }.toSet()
+        val removed = chat.members.split(',').filter { it.isNotBlank() && bare(it) !in stay }
         val epoch = if (removed.isNotEmpty()) chat.epoch + 1 else chat.epoch
         val updated = chat.copy(members = members.distinct().joinToString(","), epoch = epoch, updatedAt = now(), dirty = true)
         db.chats().upsert(updated)
@@ -286,5 +361,7 @@ class ChatRepository(
     suspend fun incomingSince(since: Long, me: String) = db.chatMessages().incomingSince(since, me)
     suspend fun chat(id: String) = db.chats().get(id)
 
-    companion object { const val BUCKET = "chat-media" }
+    private fun bare(u: String) = u.removePrefix(CHILD)
+
+    companion object { const val BUCKET = "chat-media"; private const val CHILD = "child-" }
 }

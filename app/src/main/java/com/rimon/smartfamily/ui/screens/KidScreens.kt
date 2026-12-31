@@ -144,8 +144,9 @@ fun KidChatScreen(vm: ChatViewModel, viewer: Viewer, chatId: String, onBack: () 
     val list = rememberLazyListState()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(c.id) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { vm.live(c) } }
-    val visible = messages.filter { c.disappearDays <= 0 || it.entity.sentAt >= System.currentTimeMillis() - c.disappearDays * 86_400_000L }
-    LaunchedEffect(visible.size) { if (visible.isNotEmpty()) list.animateScrollToItem(visible.size - 1) }
+    val hasBefore = messages.any { it.before }
+    val visible = messages.filter { !it.before }.filter { c.disappearDays <= 0 || it.entity.sentAt >= System.currentTimeMillis() - c.disappearDays * 86_400_000L }
+    LaunchedEffect(visible.size) { if (visible.isNotEmpty()) list.animateScrollToItem(visible.size - (if (hasBefore) 0 else 1)) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) vm.sendMedia(c, it, "image") }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.startRecording() }
     // leaving while recording never sends by accident
@@ -158,6 +159,7 @@ fun KidChatScreen(vm: ChatViewModel, viewer: Viewer, chatId: String, onBack: () 
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (hasBefore) item(key = "before") { BeforeRow() }
             items(visible, key = { it.entity.id }) { m ->
                 val me = m.entity.senderId == viewer.userId
                 val p = m.payload
