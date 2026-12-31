@@ -21,14 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.rimon.smartfamily.R
 import com.rimon.smartfamily.data.db.ApplianceEntity
 import com.rimon.smartfamily.data.db.ChatEntity
@@ -92,12 +89,9 @@ fun ShareInScreen(s: Shared, viewer: Viewer, on: Set<AppModule>, kidView: Boolea
     fun done(route: String) { inbox.clearError(); ShareInbox.close(); onGo(route) }
     fun back() { if (progress == null) { inbox.clearError(); if (step != null) step = null else close() } }
 
-    Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
-        // the screen fills the phone: nothing behind it to darken, and the clock keeps its colour
-        val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-        SideEffect { window?.let { w -> w.setDimAmount(0f); w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT)
-            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } } }
+    // on top of the app, in its own window: the clock and the navigation buttons stay as they are everywhere else
+    androidx.activity.compose.BackHandler { back() }
+    run {
         Surface(Modifier.fillMaxSize().testTag("share_in")) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +288,7 @@ private fun ToShopping(shared: String, viewer: Viewer, onGo: (String) -> Unit) {
     Body {
         OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.sh_shopping_edit)) }, maxLines = 8, modifier = Modifier.fillMaxWidth().testTag("share_text"))
         Text(stringResource(R.string.sh_shopping_items, items.size), style = MaterialTheme.typography.titleSmall)
-        items.take(30).forEach { Text("• ${it.name}") }
+        items.take(30).forEach { Text("• ${it.name}" + if (it.quantity != 1.0) " × " + (if (it.quantity % 1.0 == 0.0) it.quantity.toInt().toString() else it.quantity.toString()) else "") }
         if (viewer.isChild) Text(stringResource(R.string.sh_shopping_kid), style = MaterialTheme.typography.bodySmall)
         Go(stringResource(R.string.sh_shopping_go), items.isNotEmpty()) { onGo(text) }
     }
