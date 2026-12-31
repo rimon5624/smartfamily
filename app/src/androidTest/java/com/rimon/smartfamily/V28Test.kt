@@ -34,6 +34,7 @@ import com.rimon.smartfamily.smart.Reminders
 import com.rimon.smartfamily.smart.SentLog
 import com.rimon.smartfamily.smart.Zmanim
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,6 +104,22 @@ class V28Test {
             val first = Reminders.check(ctx); val second = Reminders.check(ctx)
             assertTrue("shown again: $second (first: $first)", second.isEmpty())
         } finally { c.homeLife.deleteDate("v28-heb") }
+    }
+
+    /** Two notifications of the same area, one right after the other: the second one was lost and stayed waiting for ever. */
+    @Test fun theSameScreenAskedTwiceInARow() {
+        androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use {
+            Thread.sleep(3000)
+            repeat(5) { round ->
+                val again = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).let { sc -> sc.launch {
+                    MainActivity.pendingRoute.value = "calendar"
+                    MainActivity.pendingRoute.first { v -> v == null }; MainActivity.pendingRoute.value = "calendar"   // at the very moment the first was taken
+                } }
+                val end = System.currentTimeMillis() + 5000
+                while (System.currentTimeMillis() < end && !(again.isCompleted && MainActivity.pendingRoute.value == null)) Thread.sleep(50)
+                assertTrue("round $round: the second request was not taken", again.isCompleted && MainActivity.pendingRoute.value == null)
+            }
+        }
     }
 
     @Test fun shownRemindersAreForgottenOnlyByAge() {

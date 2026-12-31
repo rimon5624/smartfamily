@@ -80,6 +80,8 @@ import com.rimon.smartfamily.ui.screens.InventoryScreen
 import com.rimon.smartfamily.ui.screens.ShoppingListScreen
 import com.rimon.smartfamily.ui.screens.ShoppingListsScreen
 import com.rimon.smartfamily.ui.screens.Viewer
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import androidx.compose.foundation.layout.size
@@ -368,10 +370,7 @@ private fun MainNav(vm: AppViewModel) {
         r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { if (famId.isNotEmpty()) shopVm.addSpoken(famId, it, viewer.isChild) }
     }
     // Shortcuts, widgets and the quick-settings tile open a route here.
-    val asked by MainActivity.pendingRoute.collectAsState()
-    LaunchedEffect(asked, settings?.onboardingDone) {
-        val r = asked ?: return@LaunchedEffect
-        MainActivity.pendingRoute.value = null
+    val goTo by androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> { r ->
         when (r) {
             "quickadd" -> quickAdd = true
             "shopvoice" -> {
@@ -381,6 +380,17 @@ private fun MainNav(vm: AppViewModel) {
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (he) "he-IL" else "en-US").putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.sv_prompt))) }
             }
             else -> open(r)
+        }
+    }
+    val kidLoading by androidx.compose.runtime.rememberUpdatedState((isKid || settings?.childDevice == true) && access == null)
+    // 3.2.1: each request is taken once. Comparing with the previous one lost the second of two requests for the same screen.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val r = MainActivity.pendingRoute.filterNotNull().first()
+            // a child's tablet opened from a notification: first what is open for the child
+            repeat(30) { if (kidLoading) kotlinx.coroutines.delay(100) }
+            MainActivity.pendingRoute.compareAndSet(r, null)
+            goTo(r)
         }
     }
 
