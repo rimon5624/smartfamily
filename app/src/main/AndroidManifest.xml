@@ -121,12 +121,14 @@
             android:label="@string/pc_title" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
-        <activity android:name=".parcels.ParcelShareActivity" android:exported="true" android:label="@string/pc_share_label"
+        <!-- 3.2.2: "Share → SmartFamily" for text, links and any kind of file; the app asks where it should go -->
+        <activity android:name=".share.ShareActivity" android:exported="true" android:label="@string/app_name"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
     </application>

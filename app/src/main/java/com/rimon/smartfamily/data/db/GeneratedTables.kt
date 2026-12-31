@@ -437,6 +437,7 @@ data class HomeEntryEntity(
     val tags: String = "",
     val pinned: Boolean = false,
     @SerialName("created_by") val createdBy: String,
+    @ColumnInfo(defaultValue = "''") val files: String = "",
     @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
     @SerialName("deleted_at") val deletedAt: Long? = null,
     @Transient val dirty: Boolean = true,

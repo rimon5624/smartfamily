@@ -23,6 +23,7 @@ import com.rimon.smartfamily.data.db.ChatEntity
 import com.rimon.smartfamily.data.repo.ChatRepository
 import com.rimon.smartfamily.model.AppModule
 import com.rimon.smartfamily.model.KidAccess
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -128,7 +129,7 @@ class V32Test {
 
     private lateinit var srv: Server
     @Before fun setUp() = runBlocking<Unit> {
-        MainActivity.pendingRoute.value = null; MainActivity.focus.value = null
+        MainActivity.pendingRoute.value = null; MainActivity.focus.value = null; com.rimon.smartfamily.share.ShareInbox.close(); c.api.testFiles.clear()
         com.rimon.smartfamily.security.Sensitive.allowCaptureForTests = true
         srv = Server(); c.forgetFamily(); c.api.testServer = srv::answer
         c.settings.setLastSeenVersion(BuildConfig.VERSION_NAME); c.settings.setUpdateChecks(false); c.settings.setAppLock(false); c.settings.setRepairedV201()
@@ -257,6 +258,90 @@ class V32Test {
             compose.onNodeWithTag("kid_nav_shopping").performScrollTo().performClick(); wait("shopping") { tag("kid_shop_input") }; shot("53_tablet_shopping")
         }
     } finally { shell("wm size reset"); shell("wm density reset"); Thread.sleep(2500) } }
+
+    // ---------- 3.2.2: "share → SmartFamily" from another app ----------
+
+    /** A file that belongs to the phone's own library, as a gallery or a files app shares it. */
+    private fun foreign(name: String, mime: String, bytes: ByteArray): android.net.Uri {
+        val v = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name); put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime) }
+        val u = ctx.contentResolver.insert(if (mime.startsWith("image/")) android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+        ctx.contentResolver.openOutputStream(u)!!.use { it.write(bytes) }; return u
+    }
+    private fun picture(color: Int): ByteArray { val b = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888); b.eraseColor(color); return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray() }
+    private fun share(mime: String, text: String? = null, vararg uris: android.net.Uri) {
+        val i = android.content.Intent(if (uris.size > 1) android.content.Intent.ACTION_SEND_MULTIPLE else android.content.Intent.ACTION_SEND).setType(mime)
+            .setClassName(ctx, "com.rimon.smartfamily.share.ShareActivity").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (uris.size > 1) i.putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(uris.toList())) else uris.firstOrNull()?.let { i.putExtra(android.content.Intent.EXTRA_STREAM, it) }
+        text?.let { i.putExtra(android.content.Intent.EXTRA_TEXT, it) }
+        ctx.startActivity(i); wait("the question where to") { tag("share_in") }
+    }
+    private fun click(t: String) { compose.onNodeWithTag(t).performScrollTo().performClick() }
+    private suspend fun payloads(chat: String) = c.chat.observeMessages(chat).first().sortedBy { it.sentAt }.map { it.kind to c.chat.decrypt(it)!! }
+
+    @Test fun f1_theAppIsInTheShareListForEveryKind() {
+        for (m in listOf("image/jpeg", "video/mp4", "application/pdf", "application/zip", "text/plain", "text/calendar", "application/octet-stream")) for (a in listOf(android.content.Intent.ACTION_SEND, android.content.Intent.ACTION_SEND_MULTIPLE)) {
+            val l = ctx.packageManager.queryIntentActivities(android.content.Intent(a).setType(m), 0).filter { it.activityInfo.packageName == ctx.packageName }
+            assertEquals("$a $m", listOf("com.rimon.smartfamily.share.ShareActivity"), l.map { it.activityInfo.name })
+        }
+    }
+
+    @Test fun f2_aParentShares() {
+        srv.family(); srv.kid = false; srv.me = parUid; srv.confirmed = true
+        val chat = runBlocking { c.api.signIn("dana@example.com", "x"); c.settings.setUserId(parUid); c.settings.setActiveFamily("f-kid"); c.sync.syncNow().getOrThrow(); c.settings.setOnboardingDone(true)
+            c.chat.ensureMyKey("f-kid", parUid); c.chat.ensureFamilyChat("f-kid", parUid, listOf(parUid, kidUid), "משפחה")!!
+        }
+        runBlocking { c.db.appliances().upsert(com.rimon.smartfamily.data.db.ApplianceEntity(id = "a1", familyId = "f-kid", name = "מכונת כביסה", createdBy = parUid)) }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            wait("home") { text("משפחת בדיקה") }
+            // two photos to the chat; the connection drops once, and nothing is sent twice
+            val red = picture(android.graphics.Color.RED); val blue = picture(android.graphics.Color.BLUE)
+            share("image/*", null, foreign("sf_red.jpg", "image/jpeg", red), foreign("sf_blue.jpg", "image/jpeg", blue))
+            wait("places") { tag("share_to_chat") }; assertTrue(tag("share_to_docs") && tag("share_to_receipt")); assertFalse(tag("share_to_calendar") || tag("share_to_appliance")); shot("60_share_photos")
+            click("share_to_chat"); wait("chats") { tag("share_chat_${chat.id}") }; compose.onNodeWithTag("share_text").performScrollTo().performTextInput("תמונות מהטיול"); shell("input keyevent 111"); shot("61_share_chat")
+            srv.offline = true; click("share_go"); wait("says there is no connection") { tag("share_error") }; shot("62_share_offline"); srv.offline = false
+            click("share_go"); wait("sent") { !tag("share_in") }
+            val sent = runBlocking { payloads(chat.id) }; assertEquals(listOf("image", "image", "text"), sent.map { it.first }); assertEquals("תמונות מהטיול", sent[2].second.text)
+            shot("63_share_sent")
+            // a PDF as a new warranty, encrypted, and opened again
+            val pdf = "%PDF-1.4 warranty".toByteArray()
+            share("application/pdf", null, foreign("sf_warranty.pdf", "application/pdf", pdf)); wait("places") { tag("share_to_docs") }; assertTrue(tag("share_to_appliance")); assertFalse(tag("share_to_receipt")); shot("64_share_pdf")
+            click("share_to_docs"); wait("form") { tag("share_doc_name") }; shot("65_share_docs"); click("share_go"); wait("saved") { !tag("share_in") }
+            wait("in the list") { tag("entry_file") }; shot("66_docs")
+            runBlocking {
+                val e = c.extras.section("f-kid", "HOME").first().single(); assertTrue("not readable by the server", e.files.startsWith("enc1:"))
+                val f = Json.parseToJsonElement(c.chat.decryptNote(e.files)!!).jsonArray.single().jsonObject; val path = f["path"]!!.jsonPrimitive.content
+                assertTrue(c.chat.downloadMedia(path, f["key"]!!.jsonPrimitive.content)!!.contentEquals(pdf)); assertFalse(c.api.testFiles[path]!!.contentEquals(pdf))
+            }
+            // the same document gets another file
+            share("image/jpeg", null, foreign("sf_back.jpg", "image/jpeg", red)); wait("places") { tag("share_to_docs") }; click("share_to_docs")
+            val id = runBlocking { c.extras.section("f-kid", "HOME").first().single().id }; wait("existing") { tag("share_doc_$id") }; click("share_doc_$id"); click("share_go"); wait("saved") { !tag("share_in") }
+            wait("both files") { compose.onAllNodesWithTag("entry_file", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }; shot("67_docs_two")
+            // the manual of an appliance
+            share("application/pdf", null, foreign("sf_manual.pdf", "application/pdf", pdf)); wait("places") { tag("share_to_appliance") }; click("share_to_appliance"); wait("appliances") { tag("share_apl_a1") }; click("share_apl_a1"); shot("68_share_manual"); click("share_go")
+            wait("kept") { !tag("share_in") }; assertTrue(File(ctx.filesDir, "manuals/a1.pdf").readBytes().contentEquals(pdf))
+            // an invitation
+            val ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:אסיפת הורים\r\nDTSTART:20270110T170000Z\r\nDTEND:20270110T180000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            share("text/calendar", null, foreign("sf_meeting.ics", "text/calendar", ics.toByteArray())); wait("places") { tag("share_to_calendar") }; click("share_to_calendar"); wait("the event") { text("אסיפת הורים") }; shot("69_share_ics"); click("share_go")
+            wait("in the calendar") { runBlocking { c.homeLife.allEventsForReminders().any { it.title == "אסיפת הורים" } } }
+            // too big, and one of our own private files
+            share("application/zip", null, foreign("sf_big.zip", "application/zip", ByteArray(21 * 1024 * 1024))); wait("says it is too big") { text(s(R.string.chat_too_big)) && tag("share_none") }; shot("70_share_big"); compose.onNodeWithTag("share_close").performClick(); wait("closed") { !tag("share_in") }
+            share("image/jpeg", null, android.net.Uri.parse("content://${ctx.packageName}.files/manuals/a1.pdf")); wait("refused") { text(s(R.string.sh_unreadable)) }; compose.onNodeWithTag("share_close").performClick(); wait("closed") { !tag("share_in") }
+            // text: a shopping list; a link has no shopping
+            share("text/plain", "חלב\n2 לחם\nביצים"); wait("places") { tag("share_to_shopping") }; assertTrue(tag("share_to_parcels") && tag("share_to_chat")); shot("71_share_text"); click("share_to_shopping"); wait("items") { text("• לחם") }; shot("72_share_shopping"); click("share_go")
+            wait("in the list") { runBlocking { c.db.listItems().dirty().map { it.name }.containsAll(listOf("חלב", "לחם", "ביצים")) } || srv.tables["list_items"].orEmpty().size >= 3 }
+            share("text/plain", "https://example.com/recipe"); wait("places") { tag("share_to_chat") }; assertFalse(tag("share_to_shopping"))
+            click("share_to_parcels"); wait("asks") { tag("share_go") }; click("share_go"); wait("not a parcel, said here") { tag("share_error") }; shot("73_share_not_parcel")
+        }
+    }
+
+    /** A child's tablet: only what is open, and in the children's screens photos only, as in the chat itself. */
+    @Test fun f3_aChildShares() { srv.family(); ActivityScenario.launch(MainActivity::class.java).use {
+        connect(); compose.onNodeWithTag("join_enter").performScrollTo().performClick(); wait("chat") { tag("kid_chat") }
+        share("image/jpeg", null, foreign("sf_kid.jpg", "image/jpeg", picture(android.graphics.Color.GREEN))); wait("only the chat") { tag("share_to_chat") }; assertFalse(tag("share_to_docs") || tag("share_to_receipt")); shot("74_share_kid"); compose.onNodeWithTag("share_close").performClick(); wait("closed") { !tag("share_in") }
+        share("application/pdf", null, foreign("sf_kid.pdf", "application/pdf", "%PDF".toByteArray())); wait("nowhere") { tag("share_none") }; compose.onNodeWithTag("share_close").performClick(); wait("closed") { !tag("share_in") }
+        srv.put("kid_profiles", "id" to "m-kid", "modules" to "calendar,shopping"); runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow() }
+        share("text/plain", "גלידה"); wait("shopping only") { tag("share_to_shopping") && !tag("share_to_chat") && !tag("share_to_parcels") }
+    } }
 
     /** The phones synced without a stop: sharing the chat keys asked for a sync even when no key was added. */
     @Test fun e1_sharingKeysAsksForNothing() = runBlocking {

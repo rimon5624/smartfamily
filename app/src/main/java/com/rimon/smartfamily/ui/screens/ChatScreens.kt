@@ -662,7 +662,7 @@ internal fun VoiceContent(vm: ChatViewModel, m: ShownMessage, transcript: String
     }
 }
 
-private fun openFile(context: android.content.Context, file: File, mime: String) {
+internal fun openFile(context: android.content.Context, file: File, mime: String) {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     intent.clipData = ClipData.newRawUri("", uri)

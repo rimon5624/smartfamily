@@ -257,6 +257,7 @@ TABLES = [
         ("tags", "String", '""'),
         ("pinned", "Boolean", "false"),
         ("createdBy", "String", None),
+        ("files", "String", '""', 17),            # 3.2.2: attached files (encrypted with the family key)
     ], indices=[]),
     dict(name="polls", entity="PollEntity", version=7, policy="members", fields=[
         ("question", "String", None),

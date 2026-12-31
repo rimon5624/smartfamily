@@ -111,6 +111,7 @@ class ApplianceViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun manualFile(id: String) = File(getApplication<Application>().filesDir, "manuals/$id.pdf")
     fun hasManual(id: String) = manualFile(id).exists()
+    fun manualSize(id: String) = manualFile(id).length()
     fun manualUri(id: String): Uri = androidx.core.content.FileProvider.getUriForFile(getApplication(), getApplication<Application>().packageName + ".files", manualFile(id))
 
     /** Keeps a private copy of the PDF on this phone (to open its pages later). */

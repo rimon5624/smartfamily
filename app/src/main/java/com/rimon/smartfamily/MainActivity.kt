@@ -396,6 +396,13 @@ private fun MainNav(vm: AppViewModel) {
         }
     } } }
 
+    // 3.2.2: something was shared from another app: ask where it should go
+    val shared by com.rimon.smartfamily.share.ShareInbox.state.collectAsState()
+    shared?.let { sh ->
+        com.rimon.smartfamily.ui.screens.ShareInScreen(sh, viewer, on, kidView, ready = famId.isNotEmpty() && (me != null || sharedView) && modules.isNotEmpty() && (!isKid || access != null),
+            inbox = viewModel(), chatVm = chatVm, extras = extrasVm, appliances = applianceVm, life = lifeVm, shop = shopVm, onGo = { MainActivity.pendingRoute.value = it })
+    }
+
     // UX-8 kid mode: everything bigger (buttons, text, touch targets) for children; SENIOR is bigger still.
     // 3.2: for a child it is the parents' choice, from their phone ("what is open for…")
     val kid = if (isKid) kidView && access?.small == true else settings?.kidMode in setOf("ON", "SENIOR")

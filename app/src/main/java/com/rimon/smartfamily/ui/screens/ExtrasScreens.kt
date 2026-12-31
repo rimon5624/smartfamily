@@ -759,6 +759,9 @@ private fun LimitDialog(initialCat: String, current: Double, onDismiss: () -> Un
 
 // =================== Home book & knowledge box ===================
 
+/** The end of validity as the entries keep it, from "yyyy-MM-dd". */
+internal fun entryDate(s: String): Long? = s.takeIf { it.isNotBlank() }?.let { runCatching { ymd.parse(it)!!.time }.getOrNull() }
+
 private val HOME_KINDS = listOf("CONTACT" to R.string.hk_contact, "SERVICE" to R.string.hk_service, "WARRANTY" to R.string.hk_warranty, "DOCUMENT" to R.string.hk_document, "NOTE" to R.string.hk_note)
 private val KNOW_KINDS = listOf("HOWTO" to R.string.hk_howto, "NOTE" to R.string.hk_note, "CONTACT" to R.string.hk_contact)
 
@@ -806,6 +809,7 @@ fun HomeBookScreen(vm: ExtrasViewModel, viewer: Viewer, startTab: Int, onBack: (
                         }
                         if (e.body.isNotBlank()) Text(e.body, style = MaterialTheme.typography.bodyMedium, maxLines = 8)
                         e.expiresAt?.let { Text(stringResource(R.string.hb_expires, dmy(it)), style = MaterialTheme.typography.labelMedium, fontWeight = if (expiring) FontWeight.Bold else null) }
+                        EntryFiles(e, canEdit = !viewer.isChild)
                         if (e.tags.isNotBlank()) Text(e.tags.split(',').joinToString(" ") { "#" + it.trim() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }

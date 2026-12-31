@@ -76,22 +76,6 @@ class ParcelNotificationListener : NotificationListenerService() {
     }
 }
 
-/** 2.3: "Share → SmartFamily" from any app: the shared text goes through the same checks, then the parcels screen opens. */
-class ParcelShareActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val text = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        val subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        val ctx = applicationContext
-        scope.launch {
-            val r = ParcelInbox.process(ctx, listOf(subject, text).filter { it.isNotBlank() }.joinToString("\n"), "", "SHARE")
-            if (r == "ignored") ParcelInbox.notifyParcel(ctx, ctx.getString(com.rimon.smartfamily.R.string.pc_title), ctx.getString(com.rimon.smartfamily.R.string.pc_share_not_parcel))
-        }
-        startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "parcels").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        finish()
-    }
-}
-
 object ParcelSmsScan {
     fun canRead(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
     fun canReceive(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED

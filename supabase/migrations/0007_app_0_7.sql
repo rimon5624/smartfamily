@@ -147,6 +147,7 @@ create table if not exists public.home_entries (
   tags text not null default '',
   pinned boolean not null default false,
   created_by text not null,
+  files text not null default '',
   updated_at bigint not null default public.sf_now_ms(),
   deleted_at bigint
 );
@@ -160,6 +161,7 @@ alter table public.home_entries add column if not exists expires_at bigint;
 alter table public.home_entries add column if not exists tags text not null default '';
 alter table public.home_entries add column if not exists pinned boolean not null default false;
 alter table public.home_entries add column if not exists created_by text not null default '';
+alter table public.home_entries add column if not exists files text not null default '';
 create index if not exists home_entries_updated_idx on public.home_entries(updated_at);
 create index if not exists home_entries_family_idx on public.home_entries(family_id);
 drop trigger if exists sf_touch_home_entries on public.home_entries;

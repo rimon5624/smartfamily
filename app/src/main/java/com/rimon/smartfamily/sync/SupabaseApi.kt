@@ -182,6 +182,7 @@ open class SupabaseApi(
     // ---- Storage (encrypted chat media) ----
 
     suspend fun uploadObject(bucket: String, path: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+        testServer?.let { t -> val (code, text) = t("POST", "/storage/v1/object/$bucket/$path", null); if (code !in 200..299) throw SupabaseException(code, text); testFiles[path] = bytes; return@withContext }
         val (url, anonKey) = config()
         val req = Request.Builder()
             .url("$url/storage/v1/object/$bucket/$path")
@@ -195,6 +196,7 @@ open class SupabaseApi(
     }
 
     suspend fun downloadObject(bucket: String, path: String): ByteArray = withContext(Dispatchers.IO) {
+        testServer?.let { t -> t("GET", "/storage/v1/object/$bucket/$path", null); return@withContext testFiles[path] ?: throw SupabaseException(404, "HTTP 404") }
         val (url, anonKey) = config()
         val req = Request.Builder()
             .url("$url/storage/v1/object/authenticated/$bucket/$path")
@@ -246,6 +248,8 @@ open class SupabaseApi(
 
     /** Only the emulator tests set this: the server's answers (status, body) without a network. */
     @androidx.annotation.VisibleForTesting var testServer: ((method: String, path: String, body: String?) -> Pair<Int, String>)? = null
+
+    @androidx.annotation.VisibleForTesting val testFiles = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
     private fun reasonOf(text: String): String = runCatching {
         val o = json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
