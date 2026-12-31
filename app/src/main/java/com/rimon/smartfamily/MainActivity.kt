@@ -386,15 +386,16 @@ private fun MainNav(vm: AppViewModel) {
     // 3.2.1: each request is taken once. Comparing with the previous one lost the second of two requests for the same screen.
     // Only while the screen is shown, and always on the main thread (navigation breaks on any other).
     val screenOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(screenOwner) { screenOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+    LaunchedEffect(screenOwner) { screenOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
         while (true) {
             val r = MainActivity.pendingRoute.filterNotNull().first()
             // a child's tablet opened from a notification: first what is open for the child
             repeat(30) { if (kidLoading) kotlinx.coroutines.delay(100) }
             MainActivity.pendingRoute.compareAndSet(r, null)
+            if (BuildConfig.DEBUG) android.util.Log.d("SFNav", "open ${r.substringBefore('/')} main=${android.os.Looper.myLooper() == android.os.Looper.getMainLooper()} kid=$kidLoading")
             goTo(r)
         }
-    } }
+    } } }
 
     // UX-8 kid mode: everything bigger (buttons, text, touch targets) for children; SENIOR is bigger still.
     // 3.2: for a child it is the parents' choice, from their phone ("what is open for…")
