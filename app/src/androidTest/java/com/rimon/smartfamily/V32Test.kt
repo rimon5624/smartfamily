@@ -288,7 +288,11 @@ class V32Test {
     @Test fun f2_aParentShares() {
         srv.family(); srv.kid = false; srv.me = parUid; srv.confirmed = true
         val chat = runBlocking { c.api.signIn("dana@example.com", "x"); c.settings.setUserId(parUid); c.settings.setActiveFamily("f-kid"); c.sync.syncNow().getOrThrow(); c.settings.setOnboardingDone(true)
-            c.chat.ensureMyKey("f-kid", parUid); c.chat.ensureFamilyChat("f-kid", parUid, listOf(parUid, kidUid), "משפחה")!!
+            c.chat.ensureMyKey("f-kid", parUid); val key = c.chatCrypto.newChatKey()
+            srv.put("chats", "id" to "ch1", "epoch" to 2)
+            srv.put("chat_keys", "id" to "ch1|${c.chatCrypto.deviceId}|2", "family_id" to "f-kid", "chat_id" to "ch1", "user_id" to parUid, "device_id" to c.chatCrypto.deviceId, "epoch" to 2,
+                "wrapped" to c.chatCrypto.seal(key, c.chatCrypto.publicKeyset(), "smartfamily-chat|ch1|2"))
+            c.sync.syncNow().getOrThrow(); c.db.chats().get("ch1")!!
         }
         runBlocking { c.db.appliances().upsert(com.rimon.smartfamily.data.db.ApplianceEntity(id = "a1", familyId = "f-kid", name = "מכונת כביסה", createdBy = parUid)) }
         ActivityScenario.launch(MainActivity::class.java).use {
