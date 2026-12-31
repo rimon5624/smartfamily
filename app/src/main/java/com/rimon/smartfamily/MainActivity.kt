@@ -392,7 +392,6 @@ private fun MainNav(vm: AppViewModel) {
             // a child's tablet opened from a notification: first what is open for the child
             repeat(30) { if (kidLoading) kotlinx.coroutines.delay(100) }
             MainActivity.pendingRoute.compareAndSet(r, null)
-            if (BuildConfig.DEBUG) android.util.Log.d("SFNav", "open ${r.substringBefore('/')} main=${android.os.Looper.myLooper() == android.os.Looper.getMainLooper()} kid=$kidLoading")
             goTo(r)
         }
     } } }
