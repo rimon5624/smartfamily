@@ -80,8 +80,8 @@ import com.rimon.smartfamily.ui.screens.InventoryScreen
 import com.rimon.smartfamily.ui.screens.ShoppingListScreen
 import com.rimon.smartfamily.ui.screens.ShoppingListsScreen
 import com.rimon.smartfamily.ui.screens.Viewer
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import androidx.compose.foundation.layout.size
@@ -384,7 +384,9 @@ private fun MainNav(vm: AppViewModel) {
     }
     val kidLoading by androidx.compose.runtime.rememberUpdatedState((isKid || settings?.childDevice == true) && access == null)
     // 3.2.1: each request is taken once. Comparing with the previous one lost the second of two requests for the same screen.
-    LaunchedEffect(Unit) {
+    // Only while the screen is shown, and always on the main thread (navigation breaks on any other).
+    val screenOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(screenOwner) { screenOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
         while (true) {
             val r = MainActivity.pendingRoute.filterNotNull().first()
             // a child's tablet opened from a notification: first what is open for the child
@@ -392,7 +394,7 @@ private fun MainNav(vm: AppViewModel) {
             MainActivity.pendingRoute.compareAndSet(r, null)
             goTo(r)
         }
-    }
+    } }
 
     // UX-8 kid mode: everything bigger (buttons, text, touch targets) for children; SENIOR is bigger still.
     // 3.2: for a child it is the parents' choice, from their phone ("what is open for…")
