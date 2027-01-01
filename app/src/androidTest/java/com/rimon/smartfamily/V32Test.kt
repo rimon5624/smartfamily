@@ -378,7 +378,7 @@ class V32Test {
         runBlocking { c.api.signIn("dana@example.com", "x"); c.settings.setUserId(parUid); c.settings.setActiveFamily("f-kid"); c.sync.syncNow().getOrThrow(); c.settings.setOnboardingDone(true)
             c.chat.ensureMyKey("f-kid", parUid); chatKey(parUid); received(parUid, "sf_game.apk", "application/octet-stream", "file", app) }
         shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES deny")
-        try { ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use {
             wait("home") { text("משפחת בדיקה") }; MainActivity.pendingRoute.value = "chat/ch1"; wait("the file") { tag("file_open") }; shot("80_apk")
             // no connection: said, and "try again" works
             srv.offline = true; compose.onNodeWithTag("file_save").performClick(); wait("says why") { text(s(R.string.fl_offline)) && tag("file_again") }; shot("81_offline"); srv.offline = false
@@ -390,7 +390,7 @@ class V32Test {
             val end = System.currentTimeMillis() + 15_000; while (System.currentTimeMillis() < end && "packageinstaller" !in top()) Thread.sleep(300)
             assertTrue("the installer opened: " + top(), "packageinstaller" in top()); Thread.sleep(1500); shot("84_installer")
             shell("input keyevent 4"); Thread.sleep(1500)
-        } } finally { shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES default") }
+        }   // the permission stays: taking it back closes the app, and the test with it
     }
 
     /** A child: apps are closed, also under another name; pictures are saved; the parents' switch opens it. */
