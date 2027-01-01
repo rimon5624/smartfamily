@@ -906,7 +906,7 @@
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
-    <string name="whats_new_body">3.2.2: Share files, photos, texts and links from any app to SmartFamily, and choose where they go: chat, documents, receipt, appliance manual, calendar, shopping or parcels. Documents and warranties can now have files attached.\n\n3.2.1: On a connected tablet, one line replaces the lock on every older chat message, and \"What is open?\" can open older messages for a child too.\n\n3.2: Children: connect a tablet without an email, with a code from your phone. \"What is open?\" next to the child\'s name sets from afar what is open, in which order, and whether these are children\'s or regular screens. Joining shows every stage, and requests appear on the home screen. Syncing no longer runs without a stop.\n\n2.8: reminders come once, at their exact time, open the item itself and have Done / Paid / Tomorrow, with a switch for each kind. Card messages: the business is recognised better, you can set a fixed name for a business and check how a message is read; refunds and foreign currency are counted right. Bills have a Paid button, a fixed entry can end, and Money has four tabs.\n\n2.7: an overall monthly cap; income types (bonus, tax refund, gift…); expected one-off incomes in Planned; \"salary for\" a month and a salary amount learned from the last 3 months; the add dialog scrolls and explains \"every month\"; screenshots on sensitive screens can be allowed in Settings.\n\nMortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
+    <string name="whats_new_body">3.2.3: Files in the chat can be saved to the device, and an app (APK) can be installed straight from it. When something does not work, the reason is shown. For a child, installing apps is a switch under \"What is open\", off at first.\n\n3.2.2: Share files, photos, texts and links from any app to SmartFamily, and choose where they go: chat, documents, receipt, appliance manual, calendar, shopping or parcels. Documents and warranties can now have files attached.\n\n3.2.1: On a connected tablet, one line replaces the lock on every older chat message, and \"What is open?\" can open older messages for a child too.\n\n3.2: Children: connect a tablet without an email, with a code from your phone. \"What is open?\" next to the child\'s name sets from afar what is open, in which order, and whether these are children\'s or regular screens. Joining shows every stage, and requests appear on the home screen. Syncing no longer runs without a stop.\n\n2.8: reminders come once, at their exact time, open the item itself and have Done / Paid / Tomorrow, with a switch for each kind. Card messages: the business is recognised better, you can set a fixed name for a business and check how a message is read; refunds and foreign currency are counted right. Bills have a Paid button, a fixed entry can end, and Money has four tabs.\n\n2.7: an overall monthly cap; income types (bonus, tax refund, gift…); expected one-off incomes in Planned; \"salary for\" a month and a salary amount learned from the last 3 months; the add dialog scrolls and explains \"every month\"; screenshots on sensitive screens can be allowed in Settings.\n\nMortgage tracks: type the last payment month as in the bank\'s report — the number of payments left is worked out by itself.\n\nMoney got smarter:
 • Every card charge keeps its original SMS; rules add charges by themselves (with Undo) and \"my cards\" separate work cards.
 • Card billing cycles, monthly statements and installments.
 • Mortgage: tracks, repayment schedule, prime and CPI updated by themselves, early-repayment simulation.
@@ -2527,5 +2527,23 @@
     <string name="sh_files_locked">Attached files cannot be opened on this phone yet</string>
     <string name="sh_file_remove">Remove the file</string>
     <string name="sh_file_remove_ask">Remove \"%1$s\" from this entry?</string>
-    <string name="sh_file_failed">The file could not be brought. Check the connection.</string>
+    <string name="fl_install">Install</string>
+    <string name="fl_save">Save to the device</string>
+    <string name="fl_busy">Downloading…</string>
+    <string name="fl_saved">Saved in Downloads, in the SmartFamily folder</string>
+    <string name="fl_saved_there">Saved</string>
+    <string name="fl_again">Try again</string>
+    <string name="fl_offline">No connection, so the file was not downloaded.</string>
+    <string name="fl_gone">The file is no longer on the server.</string>
+    <string name="fl_no_room">There is not enough free space on the device.</string>
+    <string name="fl_failed">The file could not be opened or saved.</string>
+    <string name="fl_no_app">No app on this device opens this kind of file. It can be saved.</string>
+    <string name="fl_apps_closed">Installing and saving apps is closed. A parent can open it.</string>
+    <string name="fl_device_blocks">This device does not allow installing apps from files. It is usually set by Family Link or by the device\'s manager.</string>
+    <string name="fl_allow">Allow installing</string>
+    <string name="fl_allow_text">Android asks once to allow SmartFamily to install apps. On the next screen turn on \"Allow from this source\" and come back. If the app closes meanwhile, tap \"Install\" again.\n\nInstall only files from someone you know.</string>
+    <string name="fl_allow_go">Open the settings</string>
+    <string name="fl_not_allowed">Installing was not allowed yet.</string>
+    <string name="kp_installs">Install apps from the chat</string>
+    <string name="kp_installs_sub">Open and save apps (APK) that were sent in the chat. Other files are always open.</string>
 </resources>

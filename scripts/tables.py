@@ -448,6 +448,7 @@ TABLES = [
         ("color", "String", '"purple"'),         # chosen by the child (set_my_look)
         ("avatar", "String", '"star"'),
         ("history", "Boolean", "false", 16),     # 3.2.1: may read chat messages from before joining
+        ("installs", "Boolean", "false", 18),    # 3.2.3: may install and save apps (APK) that were sent in the chat
     ], indices=[]),
 ]
 

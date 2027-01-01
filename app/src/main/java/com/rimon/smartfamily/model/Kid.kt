@@ -16,7 +16,7 @@ enum class KidTab(val key: String, val module: AppModule, @StringRes val title: 
 }
 
 /** What is open for one child: chosen by the parents, enforced by the server (sf_child_ok), and followed by the app. */
-data class KidAccess(val modules: Set<AppModule>, val tabs: List<KidTab>, val first: KidTab?, val kidView: Boolean, val small: Boolean, val color: String, val avatar: String) {
+data class KidAccess(val modules: Set<AppModule>, val tabs: List<KidTab>, val first: KidTab?, val kidView: Boolean, val small: Boolean, val color: String, val avatar: String, val installs: Boolean = false) {
     companion object {
         val DEFAULT_MODULES = listOf(AppModule.CHAT, AppModule.CHORES, AppModule.KIDS, AppModule.CALENDAR, AppModule.SHOPPING)
         /** Areas with the parents' own information: closed at first, and marked in the parents' screen. */
@@ -29,7 +29,7 @@ data class KidAccess(val modules: Set<AppModule>, val tabs: List<KidTab>, val fi
         fun of(p: KidProfileEntity?, on: Set<AppModule>): KidAccess {
             val k = p ?: KidProfileEntity(id = "", familyId = "")
             val tabs = order(k.navOrder).filter { it.module in on }
-            return KidAccess(on, tabs, tabs.firstOrNull { it.key == k.firstScreen } ?: tabs.firstOrNull(), k.view != "REGULAR", k.age != "BIG", k.color, k.avatar)
+            return KidAccess(on, tabs, tabs.firstOrNull { it.key == k.firstScreen } ?: tabs.firstOrNull(), k.view != "REGULAR", k.age != "BIG", k.color, k.avatar, k.installs)
         }
 
         /** The regular screens for a child: the same tabs, as areas of the regular bar. */

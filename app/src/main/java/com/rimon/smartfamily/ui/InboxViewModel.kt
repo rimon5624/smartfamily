@@ -115,15 +115,14 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         c.extras.saveHomeEntry(now.copy(files = seal(now.familyId, l.filter { it.path != f.path }) ?: return@run R.string.secret_needs_chat)); null
     }
 
-    /** Downloads and decrypts one attached file; null = it could not be brought. */
-    suspend fun fetch(f: EntryFile): File? {
+    /** Downloads and decrypts one attached file. Throws when it cannot be brought, so the reason can be shown. */
+    suspend fun fetch(f: EntryFile): File {
         val dir = File(getApplication<Application>().cacheDir, "chat").apply { mkdirs() }
-        val to = File(dir, f.path.substringAfterLast('/') + "_" + f.name.replace(Regex("[^\\w.\\-]"), "_"))
+        val to = File(dir, f.path.substringAfterLast('/') + "_" + f.name.replace(Regex("[^\\w.\\-]"), "_").takeLast(100))
         if (to.exists()) return to
-        return runCatching {
-            val b = c.chat.downloadMedia(f.path, f.key) ?: return null
-            withContext(Dispatchers.IO) { to.writeBytes(b) }; to
-        }.getOrNull()
+        val b = c.chat.downloadMedia(f.path, f.key) ?: throw IllegalStateException("cannot be decrypted")
+        withContext(Dispatchers.IO) { com.rimon.smartfamily.share.FileStore.writeWhole(to, b) }
+        return to
     }
 
     // ---------- the rest ----------

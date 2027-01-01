@@ -772,6 +772,7 @@ data class KidProfileEntity(
     val color: String = "purple",
     val avatar: String = "star",
     @ColumnInfo(defaultValue = "0") val history: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val installs: Boolean = false,
     @SerialName("updated_at") val updatedAt: Long = System.currentTimeMillis(),
     @SerialName("deleted_at") val deletedAt: Long? = null,
     @Transient val dirty: Boolean = true,

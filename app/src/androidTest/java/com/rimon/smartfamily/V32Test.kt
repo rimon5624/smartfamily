@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -244,6 +245,8 @@ class V32Test {
             wait("closed") { runBlocking { "shopping" !in c.db.kidProfiles().get("m-kid")!!.modules } }
             compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_history")); shot("46_history"); compose.onNodeWithTag("open_history").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             wait("older messages allowed") { runBlocking { c.db.kidProfiles().get("m-kid")!!.history } }
+            compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_installs")); shot("47_installs"); assertFalse(runBlocking { c.db.kidProfiles().get("m-kid")!!.installs })
+            compose.onNodeWithTag("open_installs").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); wait("installing allowed") { runBlocking { c.db.kidProfiles().get("m-kid")!!.installs } }
             compose.onNodeWithTag("kid_control_list").performScrollToNode(hasTestTag("open_budget")); shot("45_control_more")
         }
     }
@@ -345,6 +348,64 @@ class V32Test {
         share("application/pdf", null, foreign("sf_kid.pdf", "application/pdf", "%PDF".toByteArray())); wait("nowhere") { tag("share_none") }; compose.onNodeWithTag("share_close").performClick(); wait("closed") { !tag("share_in") }
         srv.put("kid_profiles", "id" to "m-kid", "modules" to "calendar,shopping"); runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow() }
         share("text/plain", "גלידה"); wait("shopping only") { tag("share_to_shopping") && !tag("share_to_chat") && !tag("share_to_parcels") }
+    } }
+
+    // ---------- 3.2.3: open, install and save what was sent ----------
+
+    private suspend fun received(uid: String, name: String, mime: String, kind: String, bytes: ByteArray) {
+        val (path, key) = c.chat.uploadMedia("f-kid", bytes)
+        c.chat.send(c.db.chats().get("ch1")!!, uid, com.rimon.smartfamily.data.repo.MessagePayload(mediaKey = key, mediaMime = mime, mediaName = name), kind, mediaPath = path)
+    }
+    private suspend fun chatKey(uid: String) {
+        srv.put("chats", "id" to "ch1", "epoch" to 2)
+        srv.put("chat_keys", "id" to "ch1|${c.chatCrypto.deviceId}|2", "family_id" to "f-kid", "chat_id" to "ch1", "user_id" to uid, "device_id" to c.chatCrypto.deviceId, "epoch" to 2,
+            "wrapped" to c.chatCrypto.seal(c.chatCrypto.newChatKey(), c.chatCrypto.publicKeyset(), "smartfamily-chat|ch1|2"))
+        c.sync.syncNow().getOrThrow()
+    }
+    private fun downloads(like: String): List<Pair<String, ByteArray>> {
+        val out = ArrayList<Pair<String, ByteArray>>()
+        ctx.contentResolver.query(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf("_id", "_display_name", "relative_path"), "_display_name LIKE ?", arrayOf(like), null)!!.use { q -> while (q.moveToNext()) {
+            assertEquals("Download/SmartFamily/", q.getString(2)); out += q.getString(1) to ctx.contentResolver.openInputStream(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, q.getLong(0)))!!.use { it.readBytes() } } }
+        return out
+    }
+    private fun apk() = File(inst.context.applicationInfo.sourceDir).readBytes()
+    private fun top() = shell("dumpsys activity activities").lines().filter { "ResumedActivity" in it }.joinToString()
+    private fun count(t: String) = compose.onAllNodesWithTag(t, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /** A parent: an app is installed by the phone's own installer, and every file is saved as it was sent. */
+    @Test fun g1_aParentInstallsAndSaves() {
+        srv.family(); srv.kid = false; srv.me = parUid; srv.confirmed = true; val app = apk()
+        runBlocking { c.api.signIn("dana@example.com", "x"); c.settings.setUserId(parUid); c.settings.setActiveFamily("f-kid"); c.sync.syncNow().getOrThrow(); c.settings.setOnboardingDone(true)
+            c.chat.ensureMyKey("f-kid", parUid); chatKey(parUid); received(parUid, "sf_game.apk", "application/octet-stream", "file", app) }
+        shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES deny")
+        try { ActivityScenario.launch(MainActivity::class.java).use {
+            wait("home") { text("משפחת בדיקה") }; MainActivity.pendingRoute.value = "chat/ch1"; wait("the file") { tag("file_open") }; shot("80_apk")
+            // no connection: said, and "try again" works
+            srv.offline = true; compose.onNodeWithTag("file_save").performClick(); wait("says why") { text(s(R.string.fl_offline)) && tag("file_again") }; shot("81_offline"); srv.offline = false
+            compose.onNodeWithTag("file_again").performClick(); wait("saved") { tag("file_saved") }; shot("82_saved")
+            val d = downloads("sf_game%"); assertEquals(1, d.size); assertTrue("the same file", d[0].first.endsWith(".apk") && d[0].second.contentEquals(app))
+            compose.onNodeWithTag("file_open").performClick(); wait("asks to allow") { text(s(R.string.fl_allow_go)) }; shot("83_allow")
+            compose.onNodeWithText(s(R.string.cancel)).performClick(); shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES allow")
+            compose.onNodeWithTag("file_open").performClick()
+            val end = System.currentTimeMillis() + 15_000; while (System.currentTimeMillis() < end && "packageinstaller" !in top()) Thread.sleep(300)
+            assertTrue("the installer opened: " + top(), "packageinstaller" in top()); Thread.sleep(1500); shot("84_installer")
+            shell("input keyevent 4"); Thread.sleep(1500)
+        } } finally { shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES default") }
+    }
+
+    /** A child: apps are closed, also under another name; pictures are saved; the parents' switch opens it. */
+    @Test fun g2_aChildNeedsTheSwitch() { srv.family(); ActivityScenario.launch(MainActivity::class.java).use {
+        connect(); compose.onNodeWithTag("join_enter").performScrollTo().performClick(); wait("chat") { tag("kid_chat") }
+        runBlocking { c.chat.ensureMyKey("f-kid", kidUid); chatKey(kidUid); received(kidUid, "sf_photo.jpg", "image/jpeg", "image", picture(android.graphics.Color.RED)) }
+        wait("the picture") { count("file_save") == 1 }; compose.onNodeWithTag("file_save").performClick(); wait("saved") { tag("file_saved") }; assertEquals(1, downloads("sf_photo%").size); shot("85_kid_photo")
+        runBlocking { received(kidUid, "sf_kidgame.apk", "application/vnd.android.package-archive", "file", apk()) }
+        wait("the app") { count("file_open") == 1 }; compose.onNodeWithTag("file_open").performClick(); wait("closed") { text(s(R.string.fl_apps_closed)) }; shot("86_kid_closed")
+        runBlocking { received(kidUid, "sf_notes.zip", "application/zip", "file", apk()) }
+        wait("the renamed one") { count("file_open") == 2 }; compose.onAllNodesWithTag("file_save").onLast().performClick()
+        wait("closed too") { compose.onAllNodesWithText(s(R.string.fl_apps_closed)).fetchSemanticsNodes().size == 2 }; assertTrue(downloads("sf_kidgame%").isEmpty() && downloads("sf_notes%").isEmpty())
+        srv.put("kid_profiles", "id" to "m-kid", "installs" to true); runBlocking { c.sync.syncTables(setOf("kid_profiles")).getOrThrow() }
+        wait("open now") { runBlocking { c.db.kidProfiles().get("m-kid")!!.installs } }; Thread.sleep(500)
+        compose.onAllNodesWithTag("file_save").onLast().performClick(); wait("saved") { downloads("sf_notes%").size == 1 }; shot("87_kid_open")
     } }
 
     /** The phones synced without a stop: sharing the chat keys asked for a sync even when no key was added. */

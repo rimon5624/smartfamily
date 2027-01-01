@@ -485,7 +485,7 @@ fun ChatScreen(vm: ChatViewModel, viewer: Viewer, chatId: String, onBack: () -> 
                 LazyColumn {
                     if (list.isEmpty()) item { Text(stringResource(R.string.chat_none)) }
                     items(list, key = { "s" + it.entity.id }) { m ->
-                        if (m.entity.kind == "image") ImageContent(vm, m) else Text((names[m.entity.senderId] ?: "") + ": " + (m.payload?.text?.ifBlank { null } ?: m.payload?.mediaName ?: ""), Modifier.padding(vertical = 4.dp))
+                        if (m.entity.kind == "image") ImageContent(vm, m) else if ((m.entity.kind == "file" || m.entity.kind == "video") && m.payload?.deleted == false) FileContent(vm, m) else Text((names[m.entity.senderId] ?: "") + ": " + (m.payload?.text?.ifBlank { null } ?: m.payload?.mediaName ?: ""), Modifier.padding(vertical = 4.dp))
                     }
                 }
             },
@@ -615,24 +615,39 @@ private fun MessageBubble(
 
 @Composable
 internal fun ImageContent(vm: ChatViewModel, m: ShownMessage) {
-    val context = LocalContext.current
-    val file by produceState<File?>(null, m.entity.id) { value = vm.media(m) }
+    // 3.2.3: a picture that could not be brought says why, and can be asked for again
+    var attempt by remember(m.entity.id) { mutableStateOf(0) }
+    val got by produceState<Result<File>?>(null, m.entity.id, attempt) { value = null; value = try { Result.success(vm.file(m)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) } }
+    val file = got?.getOrNull()
     val bmp = remember(file) { file?.let { f -> runCatching { BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull() } }
-    if (bmp == null) Text("📷 " + stringResource(R.string.chat_photo))
-    else Image(
-        bmp.asImageBitmap(), null, contentScale = ContentScale.Crop,
-        modifier = Modifier.size(240.dp).clip(RoundedCornerShape(12.dp)).clickable { file?.let { openFile(context, it, "image/*") } },
-    )
+    val use = rememberFileUse(m.entity.id, m.payload?.mediaName.orEmpty(), m.payload?.mediaMime.orEmpty().ifBlank { "image/jpeg" }) { vm.file(m) }
+    Column {
+        if (bmp != null) Image(
+            bmp.asImageBitmap(), stringResource(R.string.chat_photo), contentScale = ContentScale.Crop,
+            modifier = Modifier.size(240.dp).clip(RoundedCornerShape(12.dp)).clickable { use.open() },
+        ) else Text("📷 " + stringResource(R.string.chat_photo))
+        when {
+            got == null -> Text(stringResource(R.string.fl_busy), style = MaterialTheme.typography.bodySmall)
+            file == null -> { Text(stringResource(fileProblem(got!!.exceptionOrNull()!!)), Modifier.testTag("file_problem"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { attempt++ }, modifier = Modifier.testTag("file_again")) { Text(stringResource(R.string.fl_again)) } }
+            // a kind of picture this phone cannot show here can still be opened in another app
+            bmp == null -> FileButtons(use)
+            else -> SaveIcon(use)
+        }
+        FileStatus(use)
+    }
 }
 
 @Composable
 internal fun FileContent(vm: ChatViewModel, m: ShownMessage) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.AttachFile, null)
-        Text(m.payload?.mediaName.orEmpty(), Modifier.weight(1f, fill = false).padding(horizontal = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        TextButton(onClick = { scope.launch { vm.media(m)?.let { openFile(context, it, m.payload?.mediaMime ?: "*/*") } } }) { Text(stringResource(R.string.chat_open_file)) }
+    val use = rememberFileUse(m.entity.id, m.payload?.mediaName.orEmpty(), m.payload?.mediaMime.orEmpty()) { vm.file(m) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AttachFile, null)
+            Text(m.payload?.mediaName.orEmpty(), Modifier.weight(1f, fill = false).padding(horizontal = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        FileButtons(use)
+        FileStatus(use)
     }
 }
 
@@ -660,13 +675,6 @@ internal fun VoiceContent(vm: ChatViewModel, m: ShownMessage, transcript: String
         }
         if (transcript != null) Text(transcript, style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-internal fun openFile(context: android.content.Context, file: File, mime: String) {
-    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    intent.clipData = ClipData.newRawUri("", uri)
-    runCatching { context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 // ---------------- info: members, safety numbers, disappearing ----------------

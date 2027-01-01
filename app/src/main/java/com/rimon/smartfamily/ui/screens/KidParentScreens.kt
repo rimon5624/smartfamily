@@ -227,6 +227,15 @@ fun KidControlScreen(vm: AppViewModel, familyId: String, memberId: String, onBac
                     Switch(checked = k.history, onCheckedChange = { save(k.copy(history = it)) }, modifier = Modifier.testTag("open_history"))
                 }
             }
+            if (AppModule.CHAT in open) item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.kp_installs), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.kp_installs_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = k.installs, onCheckedChange = { save(k.copy(installs = it)) }, modifier = Modifier.testTag("open_installs"))
+                }
+            }
             item { SectionTitle(stringResource(R.string.kp_more)) }
             val rest = AppModule.entries.filter { a -> KidTab.entries.none { it.module == a } }
             items(rest.size, key = { "m" + rest[it].key }) { i ->

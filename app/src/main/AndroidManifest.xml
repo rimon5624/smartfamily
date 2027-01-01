@@ -23,8 +23,16 @@
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
+    <!-- 3.2.3: an app (APK) sent in the family chat can be installed; Android still asks, and a child needs the parents' switch -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Camera is used through the system camera app; the app itself never needs the permission. -->
     <queries>
+        <!-- which apps can open a file that was received -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

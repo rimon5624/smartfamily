@@ -402,6 +402,7 @@ private fun MainNav(vm: AppViewModel) {
     val senior = !isKid && settings?.kidMode == "SENIOR"
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
+        com.rimon.smartfamily.ui.screens.LocalAppInstalls provides (if (isKid || settings?.childDevice != false) access?.installs == true else me != null || sharedView),
         androidx.compose.ui.platform.LocalDensity provides when {
             senior -> androidx.compose.ui.unit.Density(baseDensity.density * 1.22f, baseDensity.fontScale * 1.25f)
             kid -> androidx.compose.ui.unit.Density(baseDensity.density * 1.15f, baseDensity.fontScale * 1.1f)

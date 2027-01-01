@@ -44,7 +44,6 @@ import com.rimon.smartfamily.ui.HomeLifeViewModel
 import com.rimon.smartfamily.ui.InboxViewModel
 import com.rimon.smartfamily.ui.ShoppingViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Where something that was shared can go. */
@@ -299,26 +298,21 @@ private fun ToShopping(shared: String, viewer: Viewer, onGo: (String) -> Unit) {
 internal fun EntryFiles(e: HomeEntryEntity, canEdit: Boolean) {
     if (e.files.isBlank()) return
     val vm: InboxViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
     val loaded by produceState<Pair<Boolean, List<EntryFile>?>>(false to null, e.files) { value = true to vm.filesOf(e) }
-    var busy by remember { mutableStateOf("") }
-    var failed by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<EntryFile?>(null) }
     if (!loaded.first) return
     val list = loaded.second ?: return Text("📎 " + stringResource(R.string.sh_files_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.fillMaxWidth()) {
-        list.forEach { f ->
+        list.forEach { f -> key(f.path) {
+            val use = rememberFileUse(f.path, f.name, f.mime) { vm.fetch(f) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(enabled = busy.isEmpty(), modifier = Modifier.weight(1f).testTag("entry_file"), onClick = {
-                    busy = f.path; failed = false
-                    scope.launch { val x = vm.fetch(f); busy = ""; if (x == null) failed = true else openFile(ctx, x, f.mime) }
-                }) { Text((if (f.mime.startsWith("image/")) "🖼️ " else "📎 ") + f.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                if (busy == f.path) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                TextButton(enabled = !use.busy, modifier = Modifier.weight(1f).testTag("entry_file"), onClick = use::open) {
+                    Text((if (f.mime.startsWith("image/")) "🖼️ " else "📎 ") + f.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                SaveIcon(use)
                 if (canEdit) IconButton(onClick = { removing = f }) { Icon(Icons.Outlined.Close, stringResource(R.string.sh_file_remove)) }
             }
-        }
-        if (failed) Text(stringResource(R.string.sh_file_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            FileStatus(use)
+        } }
     }
     removing?.let { f -> AlertDialog(onDismissRequest = { removing = null }, title = { Text(stringResource(R.string.sh_file_remove)) }, text = { Text(stringResource(R.string.sh_file_remove_ask, f.name)) },
         confirmButton = { TextButton(onClick = { vm.removeFile(e, f); removing = null }) { Text(stringResource(R.string.delete)) } }, dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } }) }

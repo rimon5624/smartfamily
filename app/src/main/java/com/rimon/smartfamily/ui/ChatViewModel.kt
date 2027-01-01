@@ -195,17 +195,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Downloads and decrypts a media file into the cache; returns its local file. */
-    suspend fun media(m: ShownMessage): File? {
-        val p = m.payload ?: return null
-        if (m.entity.mediaPath.isEmpty()) return null
+    suspend fun media(m: ShownMessage): File? = try { file(m) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+
+    /** The decrypted file of a message, downloaded once. Throws when it cannot be brought, so the reason can be shown. */
+    suspend fun file(m: ShownMessage): File {
+        val p = m.payload ?: throw IllegalStateException("closed message")
+        check(m.entity.mediaPath.isNotEmpty())
         val dir = File(getApplication<Application>().cacheDir, "chat").apply { mkdirs() }
-        val f = File(dir, m.entity.id + "_" + p.mediaName.ifBlank { "media" }.replace(Regex("[^\\w.\\-]"), "_"))
+        val f = File(dir, m.entity.id + "_" + p.mediaName.ifBlank { "media" }.replace(Regex("[^\\w.\\-]"), "_").takeLast(100))
         if (f.exists()) return f
-        return runCatching {
-            val bytes = repo.downloadMedia(m.entity.mediaPath, p.mediaKey) ?: return null
-            withContext(Dispatchers.IO) { f.writeBytes(bytes) }
-            f
-        }.getOrNull()
+        val bytes = repo.downloadMedia(m.entity.mediaPath, p.mediaKey) ?: throw IllegalStateException("cannot be decrypted")
+        withContext(Dispatchers.IO) { com.rimon.smartfamily.share.FileStore.writeWhole(f, bytes) }
+        return f
     }
 
     /** CHT-6/7: cloud transcription with Gemini (free tier); audio leaves the phone only for this. */
