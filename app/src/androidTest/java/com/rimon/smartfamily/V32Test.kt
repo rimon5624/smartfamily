@@ -397,6 +397,7 @@ class V32Test {
     @Test fun g2_aChildNeedsTheSwitch() { srv.family(); ActivityScenario.launch(MainActivity::class.java).use {
         connect(); compose.onNodeWithTag("join_enter").performScrollTo().performClick(); wait("chat") { tag("kid_chat") }
         runBlocking { c.chat.ensureMyKey("f-kid", kidUid); chatKey(kidUid); received(kidUid, "sf_photo.jpg", "image/jpeg", "image", picture(android.graphics.Color.RED)) }
+        compose.onNodeWithTag("kid_chat").performClick(); wait("inside") { tag("kid_chat_input") }
         wait("the picture") { count("file_save") == 1 }; compose.onNodeWithTag("file_save").performClick(); wait("saved") { tag("file_saved") }; assertEquals(1, downloads("sf_photo%").size); shot("85_kid_photo")
         runBlocking { received(kidUid, "sf_kidgame.apk", "application/vnd.android.package-archive", "file", apk()) }
         wait("the app") { count("file_open") == 1 }; compose.onNodeWithTag("file_open").performClick(); wait("closed") { text(s(R.string.fl_apps_closed)) }; shot("86_kid_closed")
